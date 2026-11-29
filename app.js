@@ -117,8 +117,8 @@ function tabs(pid, on, ready) {
   const keep = location.hash.includes("?") ? "?" + new URLSearchParams([...new URLSearchParams(location.hash.split("?")[1])].filter(([k]) => k === "years")) : "";
   const t = (id, label, ok) => h("a", { href: `#/p/${pid}/${id}${keep === "?" ? "" : keep}`, class: id === on ? "on" : ok ? "" : "off", "aria-current": id === on ? "page" : null }, label);
   return h("nav", { class: "tabs noprint", "aria-label": "Views" },
-    t("explanations", "Hikers' explanations", DONE[pid]), t("managers", "Manager's explanation", false),
-    t("summary", "Summary", false), t("raw", "Raw journal entries", ready), t("export", "Export", ready));
+    t("explanations", "Hikers' explanations", DONE[pid]), t("managers", "Manager's explanation", DONE[pid]),
+    t("summary", "Summary", DONE[pid]), t("raw", "Raw journal entries", ready), t("export", "Export", ready));
 }
 
 function exportButtons(title) {
@@ -229,7 +229,7 @@ async function pageProblem(pid) {
       f("The decision hikers face", decision, "One neutral sentence. The choices hikers made are found in their journals, not set here."),
       h("div", { class: "grid2" },
         h("div", { class: "fieldset" }, region, h("span", { class: "tiny muted", style: "font-weight:400" }, "Tick one or more ATC regions, or the whole trail.")),
-        f("Since", since, "The year the rule or concern began, if there is one. Every view then offers a filter for accounts from that year on.")),
+        f("Since", since, "Only journals from this year on are read. Leave it at “Any year” to read all 25 years (slower).")),
       f("Not part of this problem (optional, one per line)", oos, "Things that look similar but should be left out, e.g. fuel canisters for a bear canister problem."),
       h("div", { class: "fieldset" },
         h("span", {}, "Your own explanation (optional)"),
@@ -303,7 +303,7 @@ async function pageRaw(pid) {
     h("div", { class: "small muted" }, `Own experience ${fmt(c.own[1] || 0)} · observed or heard ${fmt(c.own[0] || 0)} · reason stated ${fmt(c.stated[1] || 0)}. `,
       (c.regions && c.regions.length ? `${fmt(c.place_unknown)} of these have no known place and are kept; accounts known to be outside ${c.regions.join(", ")} are left out. ` : ""),
       `${yrs.stage2_done ? "Out of" : "So far, of"} ${fmt(c.selected)} accounts ${yrs.stage2_done ? "found by search" : "read"}, ${fmt(c.rejected)} were judged not about this problem and ${fmt(c.unsure)} stayed unsure. Counts show what hikers wrote about, not how often it happens on the trail.`),
-    reachesBefore2011() ? h("div", { class: "tiny muted" }, PRE2011) : null,
+    (reachesBefore2011() && !(+String(d.since || "").slice(0, 4) >= 2011)) ? h("div", { class: "tiny muted" }, PRE2011) : null,
     unfinishedInFilter(yrs) ? h("div", { class: "warn" }, c.accounts ? "Some years in this filter are still being read, so these counts are not complete yet." : "The years in this filter have not been read yet. The box above shows when they will be ready.") : null,
     c.small && !(unfinishedInFilter(yrs) && !c.accounts) ? h("div", { class: "warn" }, `Only ${c.accounts} accounts under this filter (fewer than ${META.min_n}). Read them, but don't compare counts.`) : null);
   const rows = list.items;
@@ -356,14 +356,14 @@ async function entryCard(row) {
 // ── View 3: hikers' explanations ──
 function hashParam(k) { return new URLSearchParams(location.hash.split("?")[1] || "").get(k); }
 function setHashParam(k, v) { const q = new URLSearchParams(location.hash.split("?")[1] || ""); v == null ? q.delete(k) : q.set(k, v); location.hash = location.hash.split("?")[0] + (q.toString() ? "?" + q : ""); }
-const SIDE = { kept: "Kept to the norm", broke: "Departed from the norm", other: "Something else or unclear" };
+const SIDE = { kept: "Kept to the norm", broke: "Departed from the norm", neutral: "Rule not involved", other: "Something else or unclear" };
 
-function twoBar(k, d, max) {
-  const w = n => `${Math.max(n ? 3 : 0, 70 * n / Math.max(1, max))}%`;
-  return h("span", { class: "two", "aria-hidden": "true" },
-    h("span", { class: "l" }, h("span", { class: "nk" }, String(k)), h("span", { class: "bk", style: `width:${w(k)}` })),
-    h("span", { class: "mid" }),
-    h("span", { class: "r" }, h("span", { class: "bd", style: `width:${w(d)}` }), h("span", { class: "nd" }, String(d))));
+function threeBar(k, n, d, max, withNeutral) {
+  const w = (v, room) => `${Math.max(v ? 3 : 0, room * v / Math.max(1, max))}%`;
+  return h("span", { class: "three" + (withNeutral ? "" : " noneutral"), "aria-hidden": "true" },
+    h("span", { class: "l" }, h("span", { class: "nk" }, String(k)), h("span", { class: "bk", style: `width:${w(k, 70)}` })),
+    withNeutral ? h("span", { class: "c" }, h("span", { class: "bn", style: `width:${w(n, 100)}` }), h("span", { class: "nn" }, String(n))) : h("span", { class: "mid" }),
+    h("span", { class: "r" }, h("span", { class: "bd", style: `width:${w(d, 70)}` }), h("span", { class: "nd" }, String(d))));
 }
 
 async function pageExplanations(pid) {
@@ -372,24 +372,32 @@ async function pageExplanations(pid) {
   if (!DONE[pid]) { location.hash = `#/p/${pid}`; return; }
   const X = await api(`/api/p/${pid}/explanations${fq()}`);
   const sel = X.rows.find(r => r.eid === hashParam("ex")) || X.rows[0];
-  const max = Math.max(1, ...X.rows.map(r => Math.max(r.kept, r.broke)));
+  const max = Math.max(1, ...X.rows.map(r => Math.max(r.kept, r.broke, r.neutral || 0)));
+  const N = X.has_neutral, U = X.sides;
   const tick = async (r, box) => { try { await api(`/api/p/${pid}/ticks`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "hiker", ref: r.eid, included: box.checked }) }); } catch (e) { box.checked = !box.checked; alert(e.message); } };
   const list = h("nav", { class: "nav exlist noprint", "aria-label": "Hikers' explanations" },
     h("h2", {}, "How hikers explained their choice"),
     X.small ? h("div", { class: "warn" }, `Only ${X.denom} accounts with a stated reason in this time (fewer than ${META.min_n}), so the list is in A–Z order, not ranked. Choose a longer time to rank it.`) : null,
     h("p", { class: "tiny muted" }, (X.small ? "" : `Most-given first, among ${fmt(X.denom)} hikers who wrote about their own choice and gave a reason (${X.filter}). `) +
-      "Bars count those accounts: kept to the norm (left), departed from it (right). Accounts a hiker only observed or heard about are listed but not counted. Tick an explanation to include it in the summary."),
-    h("div", { class: "two tiny", style: "font-weight:700", "aria-hidden": "true" }, h("span", { class: "l", style: "color:var(--kept)" }, "Kept"), h("span", { class: "mid", style: "visibility:hidden" }), h("span", { class: "r", style: "color:var(--dep)" }, "Departed")),
+      `Bars count those accounts: kept to the norm (left)${N ? ", rule not involved (grey, middle: e.g. a night already planned elsewhere)" : ""}, departed from it (right). Accounts a hiker only observed or heard about are listed but not counted. Tick an explanation to include it in the summary.`),
+    h("div", { class: "three tiny" + (N ? "" : " noneutral"), style: "font-weight:700", "aria-hidden": "true" }, h("span", { class: "l", style: "color:var(--kept)" }, "Kept"),
+      N ? h("span", { class: "c", style: "color:var(--mute)" }, "Not involved") : h("span", { class: "mid", style: "visibility:hidden" }), h("span", { class: "r", style: "color:var(--dep)" }, "Departed")),
     ...X.rows.map(r => {
       const box = h("input", { type: "checkbox", "aria-label": `Include ${r.name} in the summary` }); box.checked = r.included;
       box.addEventListener("change", () => tick(r, box));
       return h("div", { class: "exrow" }, h("label", { class: "incl", title: "Include in the summary" }, box),
-        h("button", { class: "row", "aria-current": r.eid === sel.eid ? "true" : null, "aria-label": `${r.name}: ${r.n} of ${X.denom} accounts, ${r.kept} kept to the norm, ${r.broke} departed`, onclick: () => setHashParam("ex", r.eid) },
+        h("button", { class: "row", "aria-current": r.eid === sel.eid ? "true" : null, "aria-label": `${r.name}: ${r.n} of ${X.denom} accounts, ${r.kept} kept to the norm, ${N ? r.neutral + " rule not involved, " : ""}${r.broke} departed`, onclick: () => setHashParam("ex", r.eid) },
           h("b", {}, r.name),
           h("span", { class: "tiny muted" }, `${fmt(r.n)} of ${fmt(X.denom)} accounts` + (r.observed ? ` · ${r.observed} observed` : "")),
-          twoBar(r.kept, r.broke, max)));
+          threeBar(r.kept, r.neutral || 0, r.broke, max, N)));
     }),
-    h("p", { class: "tiny muted" }, `${fmt(X.none)} accounts with a stated reason fit none of these explanations.`));
+    h("p", { class: "tiny muted" }, `${fmt(X.none)} accounts with a stated reason fit none of these explanations.`),
+    h("div", { class: "unstated small" }, h("b", {}, "Not counted above: no reason given. "),
+      `Kept to the norm: ${fmt(U.kept.unstated)} of ${fmt(U.kept.stated + U.kept.unstated)} gave no reason` +
+      (N ? `; rule not involved: ${fmt(U.neutral.unstated)} of ${fmt(U.neutral.stated + U.neutral.unstated)}` : "") +
+      `; departed: ${fmt(U.broke.unstated)} of ${fmt(U.broke.stated + U.broke.unstated)}. ` +
+      (U.broke.stated + U.broke.unstated && U.broke.unstated / (U.broke.stated + U.broke.unstated) > (U.kept.unstated + 1) / (U.kept.stated + U.kept.unstated + 1)
+        ? "Hikers who departed explain themselves less often, so the right side is smaller than how often it happens in the journals." : "")));
   const detail = h("main", { class: "read", id: "exdetail" }, h("p", { class: "muted" }, "Loading…"));
   put($app, 
     h("div", { class: "top" },
@@ -401,7 +409,7 @@ async function pageExplanations(pid) {
         h("div", {}, "Explanations were found by reading every account with a stated reason. Each quote is the hiker's own words, checked against the journal."),
         h("div", { class: "muted" }, "Counts show what hikers wrote about, not how often it happens on the trail."))),
     ...[tabs(pid, "explanations", true), filterBar(),
-    reachesBefore2011() ? h("div", { class: "tiny muted" }, PRE2011) : null,
+    (reachesBefore2011() && !(+String(d.since || "").slice(0, 4) >= 2011)) ? h("div", { class: "tiny muted" }, PRE2011) : null,
     h("div", { class: "cols" }, list, detail)].filter(Boolean));
   if (sel) await showExplanation(pid, sel, X, detail); else put(detail, h("p", {}, "No explanations under this filter."));
 }
@@ -421,13 +429,20 @@ async function showExplanation(pid, r, X, detail) {
       a.measures.length ? h("p", { class: "tiny muted" }, "Measures mentioned: " + a.measures.join(", ")) : null,
       h("div", { class: "accfoot" }, h("span", { class: "tiny muted" }, `${a.year} · ${a.hiker} · `, h("a", { href: `#/p/${pid}/raw?years=all&entry=${a.row}` }, "Read the entry"))));
   };
+  const SHOW = 6;                               // longer lists start folded; the summary on top covers them
+  const many = E.accounts.length > 12;
   const side = k => {
     const L = E.accounts.filter(a => a.side === k);
-    if (k === "other" && !L.length) return null;
+    if ((k === "other" || k === "neutral") && !L.length) return null;
     const firstUnknown = L.findIndex(a => !a.place_known);
-    return h("div", { class: "list" }, h("div", { class: "sidehead " + k }, h("span", {}, SIDE[k]), h("span", {}, String(L.length))),
-      ...L.flatMap((a, i) => [E.grouped && i === firstUnknown ? h("div", { class: "groupnote" }, h("b", {}, "Place unknown"), h("span", { class: "tiny muted" }, "These may be outside the problem's region.")) : null, card(a)]).filter(Boolean),
-      L.length ? null : h("p", { class: "tiny muted" }, "No accounts on this side."));
+    const cards = L.flatMap((a, i) => [E.grouped && i === firstUnknown ? h("div", { class: "groupnote" }, h("b", {}, "Place unknown"), h("span", { class: "tiny muted" }, "These may be outside the problem's region.")) : null, card(a)]).filter(Boolean);
+    const box = h("div", { class: "list" }, h("div", { class: "sidehead " + k }, h("span", {}, SIDE[k]), h("span", {}, String(L.length))));
+    if (!L.length) { box.append(h("p", { class: "tiny muted" }, "No accounts on this side.")); return box; }
+    if (!many || L.length <= SHOW) { box.append(...cards); return box; }
+    const shown = cards.slice(0, SHOW), rest = cards.slice(SHOW);
+    const more = h("button", { class: "ghost small", onclick: () => { more.replaceWith(...rest); } }, `Show all ${L.length}`);
+    box.append(...shown, more);
+    return box;
   };
   put(detail, ...[
     h("div", { class: "kicker" }, "Hikers' explanation"),
@@ -435,40 +450,238 @@ async function showExplanation(pid, r, X, detail) {
     h("p", { class: "lead", style: "font-size:17px" }, E.description),
     h("div", { class: "badges" }, ...(E.trays.length ? E.trays.map(t => h("span", { class: "chip" }, "Could be addressed by " + t)) : [h("span", { class: "chip" }, "No management tray suggested")])),
     r.measures.length ? h("p", { class: "small" }, h("b", {}, "Measures these hikers mention: "), r.measures.map(([t, n]) => `${t} (${n})`).join(", ")) : null,
+    E.summary ? h("section", { class: "insum", "aria-label": "In short" },
+      h("div", { class: "kicker" }, "In short"),
+      h("p", {}, E.summary),
+      ...E.accounts.filter(a => E.typical.includes(a.aid)).map(a => h("p", { class: "small" }, h("span", { class: "chip " + (a.side === "kept" ? "kept" : a.side === "broke" ? "dep" : "") }, SIDE[a.side] || a.side), " “", a.words, "” ", h("span", { class: "tiny muted" }, `${a.year} · ${a.hiker}`))),
+      h("p", { class: "tiny muted" }, "Written by the model from up to 60 of these quotes, all years. " + (many ? "Below, each side shows its newest accounts first; open the rest with “Show all”." : ""))) : null,
     h("p", { class: "tiny muted" }, `Accounts newest first.${E.grouped ? " Accounts with no known place come after the others on each side." : ""}`),
-    h("div", { class: "sides" }, side("kept"), side("broke")), side("other")].filter(Boolean));
+    h("div", { class: "sides" }, side("kept"), side("broke")), side("neutral"), side("other")].filter(Boolean));
 }
 
-// ── Export tab: choose parts, then HTML or PDF (only raw entries exist so far) ──
+// ── View 4: the manager's explanation ──
+let _mgrTimer = null;
+function problemTop(d, lead, noteKids) {
+  return h("div", { class: "top" },
+    h("div", { style: "display:flex;flex-direction:column;gap:8px;max-width:760px" },
+      h("a", { href: "#/", class: "small noprint" }, "← All problems"), h("div", { class: "eyebrow" }, "Decision context · " + d.title),
+      h("h1", {}, d.decision ? d.decision.charAt(0).toUpperCase() + d.decision.slice(1) : d.title),
+      h("p", { class: "lead" }, lead)),
+    h("div", { class: "note" }, ...noteKids));
+}
+const LBL = { "fits": "Fits", "goes against": "Goes against", "doesn't address it": "Doesn't address it" };
+
+async function pageManagers(pid) {
+  const p = await api(`/api/problems/${pid}`), d = p.definition;
+  DONE[pid] = p.status === "done";
+  if (!DONE[pid]) { location.hash = `#/p/${pid}`; return; }
+  const sel = +(hashParam("run") || 0);
+  const M = await api(`/api/p/${pid}/manager${fq(sel ? { hid: sel } : {})}`);
+  const kind = h("select", { id: "mk" }, ...M.kinds.map(k => h("option", { value: k }, k)));
+  const text = h("textarea", { id: "mt", style: "min-height:70px", placeholder: "e.g. “Hikers skip the canister because it is too heavy for a thru-hike.” or “The canister rentals at Neels Gap help hikers comply.”" });
+  const msg = h("span", { class: "small muted", role: "status" });
+  const go = h("button", { onclick: async () => {
+      go.disabled = true; msg.textContent = "";
+      try { const r = await api(`/api/p/${pid}/manager`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: kind.value, text: text.value }) }); setHashParam("run", r.hid); }
+      catch (e) { msg.textContent = e.message; go.disabled = false; }
+    } }, "Test it");
+  const form = h("section", { class: "card", style: "display:flex;flex-direction:column;gap:12px" },
+    h("h2", {}, "Test the manager's explanation"),
+    h("p", { class: "small muted" }, "Write it the way you would explain it to a colleague: why hikers make this choice, or what a measure does. Each one is checked against every account that gives a reason, newest years first, and earlier runs are kept. Hikers' explanations (the first tab) never change."),
+    h("div", { class: "mform" },
+      h("label", { class: "fieldset" }, h("span", {}, "Kind"), kind),
+      h("label", { class: "fieldset" }, h("span", {}, "Manager's explanation"), text)),
+    h("div", { class: "toolbar" }, go, msg));
+  const parts = [problemTop(d, "Test your own explanation against what hikers wrote.",
+      [h("b", {}, "Reading this view"), h("div", {}, "Each account is labeled: fits your explanation, goes against it, or doesn't address it. Silence is not evidence either way."),
+       h("div", { class: "muted" }, "Counts show what hikers wrote about, not how often it happens on the trail.")]),
+    tabs(pid, "managers", true), filterBar(), form];
+  if (!M.runs.length) { put($app, ...parts, h("p", { class: "muted" }, "No explanations tested yet.")); return; }
+  const D = M.detail, cur = D.run, prev = D.prev;
+  const tick = async (r, box) => { try { await api(`/api/p/${pid}/ticks`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "manager", ref: String(r.hid), included: box.checked }) }); } catch (e) { box.checked = !box.checked; } };
+  const runs = h("nav", { class: "runs noprint", "aria-label": "Your runs" },
+    ...M.runs.map((r, i) => {
+      const box = h("input", { type: "checkbox", "aria-label": `Include run ${i + 1} in the summary` }); box.checked = r.included;
+      box.addEventListener("change", () => tick(r, box));
+      const st = r.status === "done" ? "" : r.status === "failed" ? " · failed" : ` · reading ${r.judged} of ${r.total}`;
+      return h("div", { class: "exrow" }, h("label", { class: "incl", title: "Include in the summary" }, box),
+        h("button", { class: "run", "aria-current": r.hid === cur.hid ? "true" : null, onclick: () => setHashParam("run", r.hid) },
+          h("b", {}, `Run ${i + 1} · ${r.kind}${st}`), h("span", { class: "small" }, r.text)));
+    }),
+    h("p", { class: "tiny muted" }, "Ticked runs go into the summary. Your runs are yours; other managers don't see them."));
+  const n = M.runs.findIndex(r => r.hid === cur.hid) + 1;
+  const show = hashParam("show") || (prev ? "compare" : "current");
+  const showBtn = (k, label, dis) => h("button", { class: "ghost small", "aria-pressed": show === k ? "true" : "false", disabled: dis || null, onclick: () => setHashParam("show", k) }, label);
+  const T = D.tally, TP = D.prev_tally;
+  const box = (k, cls) => h("div", { class: "tbox " + cls }, h("span", {}, LBL[k]), h("b", {}, fmt(T[k])), show === "compare" && TP ? h("span", { class: "tiny muted" }, `previous run ${fmt(TP[k])}`) : null);
+  const running = cur.status !== "done" && cur.status !== "failed";
+  const chips = a => {
+    const c = [];
+    if (show === "compare") {
+      if (a.label === "fits" && !a.hikers.length) c.push(h("span", { class: "chip new" }, "Newly explained"));
+      if (a.label === "fits" && a.hikers.length) c.push(h("span", { class: "chip" }, "Also fits hikers': " + a.hikers[0]));
+      if (prev && a.prev !== a.label) c.push(h("span", { class: "chip new" }, a.prev ? `Was “${LBL[a.prev]}” in the previous run` : "New in this run"));
+    }
+    return c;
+  };
+  const card = a => h("article", { class: "acc" },
+    h("div", { class: "badges" },
+      h("span", { class: "chip " + (a.side === "kept" ? "kept" : a.side === "broke" ? "dep" : "") }, a.option_label),
+      a.own ? null : h("span", { class: "chip" }, "Observed"), a.place_known ? null : h("span", { class: "chip" }, "Place unknown"), ...chips(a)),
+    h("p", { class: "quote" }, "“", a.words || "", "”", a.words_check === "not_found" ? h("span", { class: "tiny muted" }, " (wording not found in the entry; read it to check)") : null),
+    h("div", { class: "accfoot" }, h("span", { class: "tiny muted" }, `${a.year} · ${a.hiker} · `, h("a", { href: `#/p/${pid}/raw?years=all&entry=${a.row}` }, "Read the entry"))));
+  const col = (k, cls) => {
+    const L = D.accounts.filter(a => a.label === k);
+    const head = h("div", { class: "sidehead " + cls }, h("span", {}, LBL[k] + (k === "fits" ? " the manager's explanation" : " it")), h("span", {}, String(L.length)));
+    const cards = L.map(card);
+    const boxEl = h("div", { class: "list" }, head);
+    if (!L.length) { boxEl.append(h("p", { class: "tiny muted" }, running ? "Still reading…" : "None.")); return boxEl; }
+    if (L.length <= 8) { boxEl.append(...cards); return boxEl; }
+    const more = h("button", { class: "ghost small", onclick: () => more.replaceWith(...cards.slice(6)) }, `Show all ${L.length}`);
+    boxEl.append(...cards.slice(0, 6), more); return boxEl;
+  };
+  const detail = h("section", { class: "card", style: "display:flex;flex-direction:column;gap:12px" },
+    h("div", { class: "kicker" }, `Run ${n} · ${cur.kind} · ${cur.entered_at === "problem statement" ? "given with the problem" : "entered " + cur.created.slice(0, 16)}`),
+    h("h2", {}, "“", cur.text, "”"),
+    cur.restated ? h("p", { class: "small muted" }, "Tested as: ", cur.restated) : null,
+    cur.caution && cur.can_show !== "yes" ? h("div", { class: "warn" }, cur.caution) : null,
+    running ? h("p", { class: "small" }, h("b", {}, `Reading ${fmt(cur.judged)} of ${fmt(cur.total)} accounts`), " · newest years first; this page updates every 10 seconds. The queue pauses for it.") : null,
+    cur.status === "failed" ? h("div", { class: "warn" }, "This run stopped with an error. Try writing it again.") : null,
+    h("div", { class: "toolbar noprint", role: "group", "aria-label": "Show" }, showBtn("current", "This run only"),
+      h("button", { class: "ghost small", disabled: !prev || null, onclick: () => { const q = new URLSearchParams(location.hash.split("?")[1] || ""); q.set("run", prev.hid); q.set("show", "current"); location.hash = location.hash.split("?")[0] + "?" + q; } }, "Go to the previous run"),
+      showBtn("compare", "Compare and highlight changes", !prev)),
+    h("div", { class: "tally" }, box("fits", "f"), box("goes against", "a"), box("doesn't address it", "")),
+    h("p", {}, `Fits ${fmt(T["fits"])} of ${fmt(M.denom)} hikers who wrote about their own choice and gave a reason (${M.filter}); it would rank `, h("b", {}, `${D.rank} of ${D.n_hikers}`), " among hikers' explanations."));
+  const measures = cur.measures.length ? h("section", { class: "card", style: "display:flex;flex-direction:column;gap:10px" },
+    h("h2", {}, "Accounts that mention this measure"),
+    h("p", { class: "small muted" }, `Measures: ${cur.measures.join(", ")}. ${D.measures_total} mentions among this problem's accounts with a reason${D.measures_total > D.measures.length ? `; the newest ${D.measures.length} are shown` : ""}.`),
+    D.measures.length ? h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Year"), h("th", {}, "Measure"), h("th", {}, "What happened"), h("th", {}, "Hiker's stance"), h("th", {}, "Hiker's words"))),
+      h("tbody", {}, ...D.measures.map(m => h("tr", {}, h("td", {}, h("a", { href: `#/p/${pid}/raw?years=all&entry=${m.row}` }, String(m.year))), h("td", {}, m.note || m.type), h("td", {}, m.what), h("td", {}, m.stance), h("td", {}, "“", m.words, "”")))))) : h("p", { class: "muted" }, "None found in this problem's accounts."),
+    D.elsewhere.length ? h("h3", { style: "margin-top:8px" }, "From other situations") : null,
+    D.elsewhere.length ? h("p", { class: "small muted" }, "The same measures in other parts of the journals (other decisions, places or years), newest first. Not counted in this problem's numbers.") : null,
+    D.elsewhere.length ? h("ul", { class: "small", style: "margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px" },
+      ...D.elsewhere.map(x => h("li", {}, h("b", {}, x.type), `: ${x.what} — ${x.outcome}, stance ${x.stance}. “${x.words}” `, h("span", { class: "tiny muted" }, `${x.year} · ${x.region} · `), h("a", { class: "tiny", href: `#/p/${pid}/raw?years=all&entry=${x.row}` }, "Read the entry")))) : null) : null;
+  put($app, ...parts, runs, detail, h("div", { class: "sides" }, col("fits", "fits"), col("goes against", "against")), measures);
+  clearTimeout(_mgrTimer);
+  if (running || M.runs.some(r => r.status === "queued" || r.status === "judging"))
+    _mgrTimer = setTimeout(() => { if (location.hash.startsWith(`#/p/${pid}/managers`)) render(); }, 10000);
+}
+
+// ── Summary: all years, written on request from the ticked explanations ──
+const LIMITS = "Counts show what journal writers reported, not how often things happen on the trail. Writers favor their own reasons and may leave out rule-breaking. Labels come from one local model and are not hand-checked. The tool shows evidence; the manager decides.";
+function quickScan(F) {
+  const M = F["manager's explanations tested (ticked)"];
+  if (!M.length) return null;
+  return h("div", { class: "scroll" }, h("table", {},
+    h("thead", {}, h("tr", {}, h("th", {}, "Manager's explanation"), h("th", {}, "Quick-scan label"), h("th", {}, "Fits"), h("th", {}, "Rank among hikers' explanations"))),
+    h("tbody", {}, ...M.map(m => h("tr", {}, h("td", {}, `Run ${m.run} · ${m.kind}: “${m.explanation}”`), h("td", {}, h("b", {}, m.label)),
+      h("td", {}, `${m["fits"]} of ${m["accounts that give a reason"]}`), h("td", {}, m["rank among hikers' explanations"]))))));
+}
+async function pageSummary(pid) {
+  const p = await api(`/api/problems/${pid}`), d = p.definition;
+  DONE[pid] = p.status === "done";
+  if (!DONE[pid]) { location.hash = `#/p/${pid}`; return; }
+  const S = await api(`/api/p/${pid}/summary`), F = S.facts;
+  const hk = F["hikers' explanations (ticked)"], mg = F["manager's explanations tested (ticked)"];
+  const msg = h("span", { class: "small muted", role: "status" });
+  const go = h("button", { onclick: async () => {
+      go.disabled = true; msg.textContent = "Writing it (about half a minute)…";
+      try { await api(`/api/p/${pid}/summary`, { method: "POST" }); render(); } catch (e) { msg.textContent = e.message; go.disabled = false; }
+    } }, S.saved ? "Write it again" : "Write the summary");
+  const inputs = h("section", { class: "card", style: "display:flex;flex-direction:column;gap:10px" },
+    h("h2", {}, "What goes into the summary"),
+    h("p", { class: "small muted" }, `All years${F.years !== "all years" ? " (" + F.years + ")" : ""}, ${F.where}. The summary has no time filter. Change what goes in by ticking or unticking explanations in the first two tabs.`),
+    h("p", {}, h("b", {}, "Hikers' explanations: "), hk.length ? hk.map(x => x.explanation).join(" · ") : "none ticked"),
+    h("p", {}, h("b", {}, "Manager's explanations: "), mg.length ? mg.map(x => `Run ${x.run}: “${x.explanation}”`).join(" · ") : "none ticked or finished"),
+    h("div", { class: "toolbar" }, go, msg));
+  const body = S.saved ? h("section", { class: "card sum", style: "display:flex;flex-direction:column;gap:12px" },
+    S.saved.stale ? h("div", { class: "warn" }, "What's ticked, or the results, changed since this was written. Write it again to update it.") : null,
+    h("div", { class: "kicker" }, "Summary · " + d.title),
+    h("h2", {}, S.saved.headline),
+    quickScan(F),
+    ...S.saved.paragraphs.map(t => h("p", { style: "margin:0;line-height:1.6;max-width:80ch" }, t)),
+    h("p", { class: "small muted", style: "margin:0" }, h("b", {}, "Limits. "), LIMITS),
+    h("p", { class: "tiny muted", style: "margin:0" }, `Written ${S.saved.created} by the model from the ticked explanations; every number was checked against the counts.`))
+    : h("p", { class: "muted" }, "Nothing written yet.");
+  put($app, problemTop(d, "One page to read quickly, written from the explanations you ticked.",
+      [h("b", {}, "Reading this view"), h("div", {}, "Every number comes from the counts in the other tabs. Quick-scan labels follow a fixed rule, not the model's judgment."),
+       h("div", { class: "muted" }, "Counts show what hikers wrote about, not how often it happens on the trail.")]),
+    tabs(pid, "summary", true), inputs, body);
+}
+
+// ── Export tab: choose parts, then HTML or PDF ──
 async function pageExport(pid) {
   const p = await api(`/api/problems/${pid}`), d = p.definition;
-  const parts = [["explanations", "Hikers' explanations", false], ["managers", "Manager's explanation", false], ["summary", "Summary", false], ["raw", "Raw journal entries", true]];
-  const boxes = parts.map(([id, label, ok]) => h("label", {}, h("input", { type: "checkbox", value: id, ...(ok ? { checked: true } : { disabled: true }) }), label + (ok ? "" : " (coming)")));
-  const msg = h("p", { class: "small muted" });
-  async function build() {
-    const f = filters(), q = fq({ limit: 5000 });
-    const list = await api(`/api/p/${pid}/entries${q}`), c = await api(`/api/p/${pid}/counts${fq()}`);
-    msg.textContent = `Collecting ${list.total} entries…`;
-    const texts = [];
-    for (const r of list.items) texts.push(await api(`/api/entry/${r.row}`));
-    const css = await (await fetch("app.css")).text();
-    const e = s => String(s ?? "").replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
-    msg.textContent = "";
-    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${e(d.title)}</title><style>${css}</style></head><body><div class="wrap">` +
-      `<div class="eyebrow">TrailTensions · ${e(d.title)}</div><h1>${e(d.title)}</h1><p class="lead">${e(d.decision)}</p>` +
-      `<p class="small muted">Raw journal entries · ${e(c.filter)} · ${c.accounts} accounts in ${c.entries} entries · exported ${new Date().toLocaleString()} · ${e(META.base_version)}</p>` +
-      texts.map(t => `<article class="entry"><span class="tiny muted">${e(t.date || t.year)} · ${e(t.hiker)} · ${e(t.region && t.region !== "Region unknown" ? t.region : "Place unknown")} · entry ${t.row}</span><h3>${e(t.title)}</h3><p>${e(t.text)}</p></article>`).join("") +
-      `</div></body></html>`;
+  DONE[pid] = p.status === "done";
+  const parts = [["summary", "Summary", DONE[pid]], ["explanations", "Hikers' explanations", DONE[pid]], ["managers", "Manager's explanation (your runs)", DONE[pid]], ["raw", "Raw journal entries", true]];
+  const boxes = parts.map(([id, label, ok]) => h("label", {}, h("input", { type: "checkbox", value: id, ...(ok ? { checked: id !== "raw" } : { disabled: true }) }), label));
+  const msg = h("p", { class: "small muted", role: "status" });
+  const e = x => String(x ?? "").replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  const sideName = { kept: "Kept to the norm", neutral: "Rule not involved", broke: "Departed from the norm", other: "Something else or unclear" };
+  const quote = a => `<p class="small">“${e(a.words)}” <span class="tiny muted">${e(a.option_label)} · ${a.year} · ${e(a.hiker)}</span></p>`;
+  async function partSummary() {
+    const S = await api(`/api/p/${pid}/summary`);
+    if (!S.saved) return `<h2>Summary</h2><p class="muted">No summary written yet (Summary tab).</p>`;
+    const M = S.facts["manager's explanations tested (ticked)"];
+    return `<h2>Summary</h2>${S.saved.stale ? `<p class="small muted">Note: what's ticked changed after this summary was written.</p>` : ""}<h3>${e(S.saved.headline)}</h3>` +
+      (M.length ? `<table><thead><tr><th>Manager's explanation</th><th>Quick-scan label</th><th>Fits</th><th>Rank</th></tr></thead><tbody>${M.map(m => `<tr><td>Run ${m.run}: “${e(m.explanation)}”</td><td><b>${e(m.label)}</b></td><td>${m.fits} of ${m["accounts that give a reason"]}</td><td>${e(m["rank among hikers' explanations"])}</td></tr>`).join("")}</tbody></table>` : "") +
+      S.saved.paragraphs.map(t => `<p>${e(t)}</p>`).join("") + `<p class="small muted"><b>Limits.</b> ${e(LIMITS)}</p>`;
   }
-  put($app, h("div", { class: "top" }, h("div", { style: "display:flex;flex-direction:column;gap:8px" },
-      h("a", { href: "#/", class: "small" }, "← All problems"), h("h1", {}, d.title))),
+  async function partHikers() {
+    const X = await api(`/api/p/${pid}/explanations${fq()}`);
+    let out = `<h2>Hikers' explanations</h2><p class="small muted">${e(X.filter)} · most given first among ${X.denom} hikers who wrote about their own choice and gave a reason.</p>`;
+    for (const [i, r] of X.rows.entries()) {
+      msg.textContent = `Collecting hikers' explanations (${i + 1} of ${X.rows.length})…`;
+      const E = await api(`/api/p/${pid}/explanations/${r.eid}${fq()}`);
+      out += `<section class="card" style="margin:12px 0"><h3>${i + 1}. ${e(r.name)}</h3><p>${e(r.description)}</p>` +
+        `<p class="small"><b>${r.n} of ${X.denom}</b> · kept ${r.kept}${X.has_neutral ? ` · rule not involved ${r.neutral}` : ""} · departed ${r.broke}${r.measures.length ? ` · measures mentioned: ${e(r.measures.map(([t, n]) => `${t} (${n})`).join(", "))}` : ""}</p>` +
+        (E.summary ? `<p><b>In short:</b> ${e(E.summary)}</p>` : "") +
+        ["kept", "neutral", "broke"].map(k => { const L = E.accounts.filter(a => a.side === k).slice(0, 4); return L.length ? `<p class="tiny muted" style="margin-top:8px">${sideName[k]}</p>` + L.map(quote).join("") : ""; }).join("") + `</section>`;
+    }
+    return out;
+  }
+  async function partManagers() {
+    const M0 = await api(`/api/p/${pid}/manager${fq()}`);
+    if (!M0.runs.length) return `<h2>Manager's explanation</h2><p class="muted">No explanations tested yet.</p>`;
+    let out = `<h2>Manager's explanation</h2>`;
+    for (const [i, r] of M0.runs.entries()) {
+      if (r.status !== "done") continue;
+      const M = await api(`/api/p/${pid}/manager${fq({ hid: r.hid })}`), D = M.detail;
+      out += `<section class="card" style="margin:12px 0"><h3>Run ${i + 1} · ${e(r.kind)}: “${e(r.text)}”</h3>` + (r.restated ? `<p class="small muted">Tested as: ${e(r.restated)}</p>` : "") +
+        (r.caution && r.can_show !== "yes" ? `<p class="small"><b>Caution:</b> ${e(r.caution)}</p>` : "") +
+        `<p>Fits ${D.tally["fits"]}, goes against ${D.tally["goes against"]}, doesn't address it ${D.tally["doesn't address it"]} (${e(M.filter)}); rank ${D.rank} of ${D.n_hikers} among hikers' explanations.</p>` +
+        ["fits", "goes against"].map(k => { const L = D.accounts.filter(a => a.label === k).slice(0, 5); return L.length ? `<p class="tiny muted" style="margin-top:8px">${k === "fits" ? "Fits" : "Goes against"}</p>` + L.map(quote).join("") : ""; }).join("") + `</section>`;
+    }
+    return out;
+  }
+  async function partRaw() {
+    const list = await api(`/api/p/${pid}/entries${fq({ limit: 5000 })}`), c = await api(`/api/p/${pid}/counts${fq()}`);
+    const texts = [];
+    for (const [i, r] of list.items.entries()) { if (i % 20 === 0) msg.textContent = `Collecting entries (${i} of ${list.total})…`; texts.push(await api(`/api/entry/${r.row}`)); }
+    return `<h2>Raw journal entries</h2><p class="small muted">${e(c.filter)} · ${c.accounts} accounts in ${c.entries} entries</p>` +
+      texts.map(t => `<article class="entry"><span class="tiny muted">${e(t.date || t.year)} · ${e(t.hiker)} · ${e(t.region && t.region !== "Region unknown" ? t.region : "Place unknown")} · entry ${t.row}</span><h3>${e(t.title)}</h3><p>${e(t.text)}</p></article>`).join("");
+  }
+  async function build() {
+    const chosen = [...document.querySelectorAll(".checks input:checked")].map(x => x.value);
+    if (!chosen.length) throw new Error("Tick at least one part.");
+    const fn = { summary: partSummary, explanations: partHikers, managers: partManagers, raw: partRaw };
+    let body = "";
+    for (const k of ["summary", "explanations", "managers", "raw"]) if (chosen.includes(k)) body += await fn[k]();
+    const css = await (await fetch("app.css")).text();
+    msg.textContent = "";
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${e(d.title)}</title><style>${css} body{background:#fff} section.card{break-inside:avoid}</style></head><body><div class="wrap">` +
+      `<div class="eyebrow">TrailTensions · ${e(d.title)}</div><h1>${e(d.title)}</h1><p class="lead">${e(d.decision)}</p>` +
+      `<p class="small muted">Exported ${new Date().toLocaleString()} by ${e(USER ? USER.name : "")} · ${e(META.base_version)}</p>` + body + `</div></body></html>`;
+  }
+  const fname = d.title.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_") + ".html";
+  put($app, problemTop(d, "Save the views as a file to share or print.", [h("b", {}, "Export"), h("div", {}, "Each part is exported as it stands now, with the time filter above (the summary always covers all years).")]),
     tabs(pid, "export", true), filterBar(null),
     h("section", { class: "card", style: "display:flex;flex-direction:column;gap:12px" }, h("h2", {}, "Export"),
-      h("p", { class: "small muted" }, "Choose what to include. Each part is exported as it stands now, with the time filter above."),
+      h("p", { class: "small muted" }, "Choose what to include. Raw journal entries can be long, so they are off by default."),
       h("div", { class: "checks" }, ...boxes),
       h("div", { class: "toolbar" },
-        h("button", { class: "ghost", onclick: async () => { const doc = await build(); const a = h("a", { href: URL.createObjectURL(new Blob([doc], { type: "text/html" })), download: d.title.replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_") + ".html" }); document.body.append(a); a.click(); a.remove(); } }, "Download HTML"),
-        h("button", { class: "ghost", onclick: async () => { const w = window.open("", "_blank"); const doc = await build(); w.document.write(doc); w.document.close(); w.onload = () => w.print(); setTimeout(() => w.print(), 800); } }, "Save as PDF")),
+        h("button", { class: "ghost", onclick: async () => { try { const doc = await build(); const a = h("a", { href: URL.createObjectURL(new Blob([doc], { type: "text/html" })), download: fname }); document.body.append(a); a.click(); a.remove(); } catch (er) { msg.textContent = er.message; } } }, "Download HTML"),
+        h("button", { class: "ghost", onclick: async () => { const w = window.open("", "_blank"); try { const doc = await build(); w.document.write(doc); w.document.close(); setTimeout(() => w.print(), 800); } catch (er) { w.close(); msg.textContent = er.message; } } }, "Save as PDF")),
       msg));
 }
 
@@ -484,6 +697,8 @@ async function render() {
     if (r[0] === "p" && r.length === 2) return await pageProblem(+r[1]);
     if (r[0] === "p" && r[2].startsWith("raw")) return await pageRaw(+r[1]);
     if (r[0] === "p" && r[2].startsWith("explanations")) return await pageExplanations(+r[1]);
+    if (r[0] === "p" && r[2].startsWith("managers")) return await pageManagers(+r[1]);
+    if (r[0] === "p" && r[2].startsWith("summary")) return await pageSummary(+r[1]);
     if (r[0] === "p" && r[2].startsWith("export")) return await pageExport(+r[1]);
     put($app, h("p", {}, "This view is not built yet. ", h("a", { href: "#/" }, "Back to problems")));
     } catch (e) {

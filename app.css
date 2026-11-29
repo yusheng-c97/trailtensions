@@ -117,3 +117,35 @@ button.small{min-height:34px;padding:0 10px;font-size:13px}
   .note{width:auto}
   .tabs{overflow-x:auto}.tabs a{flex:none}
 }
+
+/* three sides: kept | rule not involved | departed */
+.three{display:grid;grid-template-columns:1fr 64px 1fr;align-items:center;gap:6px;width:100%}
+.three.noneutral{grid-template-columns:1fr 2px 1fr}
+.three .l,.three .r{display:flex;align-items:center;gap:6px}.three .l{justify-content:flex-end}
+.three .c{display:flex;align-items:center;justify-content:center;gap:4px;font-size:12px}
+.three .mid{width:2px;height:16px;background:var(--ink)}
+.bn{display:inline-block;height:10px;max-width:40px;background:#9aa39e;border-radius:2px}
+.nn{font-size:13px;font-weight:700;color:var(--mute)}
+.sidehead.neutral{background:var(--chip);color:var(--ink2)}
+.unstated{padding:10px 12px;border-radius:8px;background:#fff;border:1px solid var(--line);color:var(--ink2);line-height:1.45}
+.insum{background:#fff;border:1px solid var(--line);border-left:4px solid var(--ink);border-radius:10px;padding:14px 18px;display:flex;flex-direction:column;gap:8px}
+.insum p{margin:0;line-height:1.5}.insum > p:first-of-type{font-size:17px}
+
+/* view 4: the manager's explanation */
+.runs{display:flex;flex-direction:column;gap:4px}
+button.run{all:unset;cursor:pointer;flex:1;display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;border:1px solid transparent}
+button.run:hover{background:#fff;border-color:var(--line)}button.run[aria-current=true]{background:#fff;border-color:var(--ink)}
+button.run:focus-visible{outline:3px solid var(--kept);outline-offset:2px}
+.tally{display:flex;flex-wrap:wrap;gap:12px}
+.tbox{display:flex;flex-direction:column;gap:2px;padding:10px 16px;border-radius:8px;background:var(--chip);min-width:150px}
+.tbox b{font-family:'Fraunces',Georgia,serif;font-size:28px}
+.tbox.f{background:#e1efe3;color:#245a30}.tbox.a{background:#e6e3ee;color:#3d3560}
+.sidehead.fits{background:#e1efe3;color:#245a30}.sidehead.against{background:#e6e3ee;color:#3d3560}
+.chip.new{background:#fff1c2;color:#5a4710;font-weight:700}
+button[aria-pressed=true].ghost{background:var(--ink);color:#fff;border-color:var(--ink)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute)}
+.mform{display:grid;grid-template-columns:240px 1fr;gap:16px;align-items:start}
+@media (max-width:760px){.mform{grid-template-columns:1fr}.tally{flex-direction:column}}
