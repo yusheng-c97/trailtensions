@@ -149,3 +149,16 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);verti
 th{font-size:13px;color:var(--mute)}
 .mform{display:grid;grid-template-columns:240px 1fr;gap:16px;align-items:start}
 @media (max-width:760px){.mform{grid-template-columns:1fr}.tally{flex-direction:column}}
+/* pipeline 1.7: entry summaries, the alternative as its own section, everyone who passed the section */
+.accsum{font-size:15.5px;line-height:1.5;color:var(--ink);margin:4px 0}
+.nn.alt{background:#eceeec;border-radius:10px;padding:1px 8px}
+.three .c{border-left:2px solid var(--ink);border-right:2px solid var(--ink)}
+details.altsec{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff}
+details.altsec > summary{cursor:pointer;font-size:15px}
+details.altsec[open] > summary{margin-bottom:8px}
+.passbox{margin:10px 0 4px;display:flex;flex-direction:column;gap:6px}
+.passbox p{margin:0}
+.passcols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.passcols ul{margin:4px 0 0;padding-left:18px;line-height:1.6}
+.passcols li.dep{color:var(--dep)}
+@media (max-width:700px){.passcols{grid-template-columns:1fr}}

@@ -29,7 +29,78 @@ let TOKEN = store.get("tt_token"), USER = null;
 class SignInNeeded extends Error {}
 class Offline extends Error {}
 
+// ── Published copy (GitHub Pages): finished problems as files, readable without the research computer ──
+let MODE = "live", STATIC = null;
+class NeedsLive extends Error {}
+async function staticReady() {
+  if (STATIC !== null) return !!STATIC;
+  try { const r = await fetch("data/index.json", { cache: "no-store" }); STATIC = r.ok ? await r.json() : false; } catch (e) { STATIC = false; }
+  return !!STATIC;
+}
+// Published files (layout 2, publish_static.py 2.0): data/p<pid>/problem.json, <page>_<time>.json, text_<k>.json.
+// A file written in parts holds {"__parts": [...]}; the parts are fetched and put back together.
+const SF = {};
+function sget(rel) {
+  if (!SF[rel]) SF[rel] = (async () => {
+    const r = await fetch("data/" + rel, { cache: "no-store" });
+    if (!r.ok) { delete SF[rel]; throw new Error("This part is not in the published copy."); }
+    const o = await r.json();
+    return o && o.__parts ? Object.assign({}, ...await Promise.all(o.__parts.map(sget))) : o;
+  })();
+  return SF[rel];
+}
+const staticProblem = pid => sget(`p${pid}/problem.json`);
+async function staticPage(pid, page, y) {
+  const P = await staticProblem(pid), s = P.slugs[y];
+  if (!s) throw new Error("This time choice isn't in the published copy. Choose another one above.");
+  return sget(`p${pid}/${page}_${s}.json`);
+}
+async function staticTexts(pid, rows) {                 // the entry texts for these rows, loading only their files
+  const P = await staticProblem(pid), files = [...new Set(rows.map(r => P.chunk_of[r]).filter(k => k != null))];
+  return Object.assign({}, ...await Promise.all(files.map(k => sget(`p${pid}/text_${k}.json`))));
+}
+const LIVE_ONLY = "This needs sign-in, and the research computer has to be on.";
+async function staticApi(path, opts) {
+  if (opts && opts.method && opts.method !== "GET") throw new NeedsLive(LIVE_ONLY);
+  const [p, qs] = path.split("?"), q = new URLSearchParams(qs || ""), y = q.get("years") || "last:10";
+  let m;
+  if (p === "/api/meta") return STATIC.meta;
+  if (p === "/api/problems") return STATIC.problems;
+  if ((m = p.match(/^\/api\/problems\/(\d+)$/))) return (await staticProblem(+m[1])).problem;
+  if ((m = p.match(/^\/api\/entry\/(\d+)$/))) {
+    const row = m[1], here = (location.hash.match(/^#\/p\/(\d+)/) || [])[1];
+    const pids = [...new Set([here, ...STATIC.problems.map(x => String(x.pid))].filter(Boolean))];
+    for (const pid of pids) {
+      const P = await staticProblem(pid).catch(() => null);
+      if (P && P.chunk_of[row] != null) return (await staticTexts(pid, [row]))[row];
+    }
+    throw new Error("This entry is not in the published copy.");
+  }
+  if ((m = p.match(/^\/api\/p\/(\d+)\/(.+)$/))) {
+    const pid = +m[1], P = await staticProblem(pid), rest = m[2];
+    if (rest === "years") return P.years;
+    if (rest === "manager" || rest === "summary") throw new NeedsLive(LIVE_ONLY);
+    if (rest === "counts") return (await staticPage(pid, "main", y)).counts;
+    if (rest === "explanations") return (await staticPage(pid, "main", y)).explanations;
+    if ((m = rest.match(/^explanations\/(\w+)$/))) return (await staticPage(pid, "details", y))[m[1]];
+    if (rest === "entries") {
+      const ent = (await staticPage(pid, "main", y)).entries;
+      let items = ent.rows.map(r => P.rows[r]).filter(Boolean);
+      const s = (q.get("q") || "").toLowerCase().trim();
+      if (s) {
+        const T = await staticTexts(pid, ent.rows);
+        items = items.filter(it => { const t = T[it.row]; return t && ((t.title || "") + " " + (t.text || "")).toLowerCase().includes(s); });
+      }
+      const off = +q.get("offset") || 0, lim = +q.get("limit") || 40;
+      const { rows, ...rest2 } = ent;
+      return { ...rest2, total: items.length, n_known: items.filter(i => i.place_known).length, offset: off, items: items.slice(off, off + lim) };
+    }
+  }
+  throw new NeedsLive(LIVE_ONLY);
+}
+
 async function api(path, opts) {
+  if (MODE === "static" && path !== "/api/login") return staticApi(path, opts);
   opts = { ...(opts || {}) };
   opts.headers = { ...(opts.headers || {}), ...(TOKEN ? { Authorization: "Bearer " + TOKEN } : {}) };
   let r;
@@ -49,22 +120,26 @@ function pageSignIn(note) {
       e.preventDefault(); go.disabled = true; msg.textContent = "";
       try {
         const r = await api("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: u.value, password: p.value }) });
-        TOKEN = r.token; store.set("tt_token", TOKEN); USER = r.user; p.value = ""; render();
+        TOKEN = r.token; store.set("tt_token", TOKEN); USER = r.user; p.value = ""; MODE = "live"; META = null; render();
       } catch (ex) { msg.textContent = ex.message; go.disabled = false; p.select(); }
     } },
     h("h2", { id: "si-h" }, "Sign in"),
     h("label", { for: "si-user" }, "Username"), u,
     h("label", { for: "si-pass" }, "Password"), p,
     h("div", { class: "toolbar", style: "margin-top:12px" }, go), msg,
-    h("p", { class: "tiny muted" }, "Accounts are made by the research team. Ask them if you need one or forgot your password."));
+    h("p", { class: "tiny muted" }, "Accounts are made by the research team. Ask them if you need one or forgot your password."),
+    STATIC ? h("p", { class: "small" }, h("a", { href: "#/", onclick: () => { MODE = "static"; setTimeout(render); } }, "Back to the published results (no sign-in needed)")) : null);
   put($app, h("div", { class: "eyebrow" }, "TrailTensions"), h("h1", {}, "Hikers' decisions on the Appalachian Trail"), form);
   u.focus();
 }
 async function signOut() {
   try { await api("/api/logout", { method: "POST" }); } catch (e) {}
-  TOKEN = null; USER = null; store.set("tt_token", null); location.hash = "#/"; pageSignIn("Signed out.");
+  TOKEN = null; USER = null; store.set("tt_token", null); location.hash = "#/";
+  if (await staticReady()) { MODE = "static"; META = null; render(); } else pageSignIn("Signed out.");
 }
 function userBar() {
+  if (MODE === "static") return h("div", { class: "userbar noprint" }, h("span", { class: "small muted" }, "Published results" + (STATIC && STATIC.published ? " · " + STATIC.published : "")),
+    h("button", { class: "ghost small", onclick: () => pageSignIn() }, "Sign in"));
   return USER ? h("div", { class: "userbar noprint" }, h("span", { class: "small muted" }, "Signed in as " + USER.name),
     h("button", { class: "ghost small", onclick: signOut }, "Sign out")) : null;
 }
@@ -72,6 +147,11 @@ let _healthTimer = null;
 async function checkHealth() {                 // a banner when the PC is off or the worker has stopped
   let banner = document.getElementById("health");
   if (!banner) { banner = h("div", { id: "health", class: "warn noprint", role: "status" }); banner.hidden = true; document.body.prepend(banner); }
+  if (MODE === "static") {
+    banner.hidden = !TOKEN;
+    banner.textContent = "The research computer can't be reached, so this is the published copy: finished problems only. New problems and testing explanations come back when it's on.";
+    return;
+  }
   try {
     const r = await fetch(API + "/api/health", { cache: "no-store" });
     const hl = await r.json();
@@ -100,7 +180,7 @@ function filterBar(counts) {
   const years = h("select", { id: "f-years", onchange: e => { if (e.target.value === "last") return; setFilters({ ...f, years: e.target.value }); } },
     h("option", { value: "last:10" }, "Last 10 years"), h("option", { value: "last:5" }, "Last 5 years"), h("option", { value: "all" }, "All years"),
     ...META.periods.slice().reverse().map(p => h("option", { value: "p:" + p }, p.replace("-", "–"))),
-    h("option", { value: "last" }, "Last N years…"));
+    MODE === "static" ? null : h("option", { value: "last" }, "Last N years…"));
   years.value = ["last:10", "last:5"].includes(f.years) ? f.years : f.years.startsWith("last:") ? "last" : f.years;
   const lastN = h("input", { type: "number", min: 1, max: 25, value: f.years.startsWith("last:") ? f.years.slice(5) : 5, style: "width:90px", "aria-label": "Number of years" });
   const applyN = h("button", { class: "ghost", onclick: () => setFilters({ ...f, years: "last:" + lastN.value }) }, "Apply");
@@ -158,7 +238,7 @@ function sinceSelect(id, val) {
 async function pageProblems() {
   const list = await api("/api/problems");
   const rows = list.map(p => h("tr", {},
-    h("td", {}, (p.status === "done" || p.readable) ? h("a", { href: `#/p/${p.pid}/raw` }, p.title) : h("a", { href: `#/p/${p.pid}` }, p.title || "(untitled)"),
+    h("td", {}, p.status === "done" ? h("a", { href: `#/p/${p.pid}/explanations` }, p.title) : p.readable ? h("a", { href: `#/p/${p.pid}/raw` }, p.title) : h("a", { href: `#/p/${p.pid}` }, p.title || "(untitled)"),
       p.status === "running" && p.readable ? h("div", { class: "tiny muted" }, "Newest years can be read already") : null),
     h("td", {}, h("span", { class: "status " + p.status }, p.status === "queued" && p.queue_ahead ? `queued (${p.queue_ahead} ahead)` : p.status)),
     h("td", { class: "small muted" }, p.progress || ""),
@@ -171,6 +251,10 @@ async function pageProblems() {
         h("p", { class: "lead" }, "Each problem is worked through hikers' journals overnight, first come, first served. Results are kept, so a problem asked before opens straight away.")),
       h("div", { class: "note" }, h("b", {}, "How it works"),
         h("div", {}, "1. Describe the problem in your own words. 2. Check the written version. 3. It joins the queue; results usually appear the next day."))),
+    MODE === "static" ? h("section", { class: "card", style: "display:flex;flex-direction:column;gap:10px" },
+      h("h2", {}, "New problem"),
+      h("p", {}, "You're reading the published results, which anyone with the link can see. Submitting a problem needs sign-in, and the research computer has to be on."),
+      h("div", { class: "toolbar" }, h("button", { onclick: () => pageSignIn() }, "Sign in to submit a problem"))) :
     h("section", { class: "card", "aria-labelledby": "np" },
       h("h2", { id: "np" }, "New problem"),
       h("p", { class: "small muted" }, "What do hikers do, where, and what worries you about it? Your own explanation is welcome but not needed."),
@@ -216,9 +300,33 @@ async function pageProblem(pid) {
   const mine = h("textarea", { style: "min-height:90px", placeholder: "For example: “Most of them don't know the canister rule exists.” or “The designated sites are full by late afternoon, so people stop wherever they can.”" });
   mine.value = d.manager_explanation || "";
   const msg = h("span", { class: "small muted" });
+  // One stretch of trail with a rule in a season: the pipeline starts from every hiker who passed it (pipeline 1.7)
+  const S0 = d.situation || {};
+  const list = v => (v || []).join(", "), split = v => v.split(/[,\n]/).map(x => x.trim()).filter(Boolean);
+  const st = { on: h("input", { type: "checkbox" }), description: h("input", { type: "text", value: S0.description || "" }),
+    inside: h("textarea", { style: "min-height:60px" }), outside: h("textarea", { style: "min-height:60px" }), elsewhere: h("input", { type: "text", value: list(S0.elsewhere) }),
+    from: h("input", { type: "text", value: (S0.season || {}).from || "01-01", placeholder: "MM-DD" }), to: h("input", { type: "text", value: (S0.season || {}).to || "12-31", placeholder: "MM-DD" }),
+    comply: h("input", { type: "text", value: S0.comply || "" }), depart: h("input", { type: "text", value: S0.depart || "" }),
+    topic: h("input", { type: "text", value: S0.topic || "" }), equipment: h("input", { type: "text", value: S0.equipment || "" }),
+    risk: h("input", { type: "text", value: S0.risk || "" }) };
+  st.on.checked = !!(S0.inside && S0.inside.length); st.inside.value = list(S0.inside); st.outside.value = list(S0.outside);
+  const stBody = h("div", { style: "display:flex;flex-direction:column;gap:10px" + (st.on.checked ? "" : ";display:none") },
+    f("The stretch and its rule", st.description, "One sentence, e.g. “Jarrard Gap to Neels Gap, where a bear canister is required to camp.”"),
+    f("Places inside it (comma-separated)", st.inside, "Gaps, shelters, campsites as hikers write them, with common misspellings. Hikers whose route reaches these are read."),
+    f("Nearby places just outside it (comma-separated)", st.outside, "Where hikers stop instead: the gap, hostel or town before and after it."),
+    f("Places elsewhere with the same name (optional)", st.elsewhere, "Left out, e.g. Woods Hole Hostel in Virginia."),
+    h("div", { class: "grid2" }, f("Rule applies from (MM-DD)", st.from), f("to (MM-DD)", st.to)),
+    h("div", { class: "grid2" }, f("Keeping the rule inside looks like", st.comply, "e.g. “kept their food in a bear canister”"), f("Departing looks like", st.depart, "e.g. “stored food another way”")),
+    h("div", { class: "grid2" }, f("What it is about, in two words", st.topic, "e.g. “food storage”"), f("What the rule needs hikers to carry (optional)", st.equipment, "e.g. “a bear canister”")),
+    f("The risk the rule is about", st.risk, "e.g. “bear activity or a bear closure”. Hikers who stay outside because of it are counted on the kept side, apart from those who stay out because of the rule."),
+    h("p", { class: "tiny muted" }, "The “Since” year above is the year the rule began."));
+  st.on.addEventListener("change", () => { stBody.style.display = st.on.checked ? "flex" : "none"; });
+  const situation = () => st.on.checked ? { description: st.description.value.trim(), inside: split(st.inside.value), outside: split(st.outside.value),
+    elsewhere: split(st.elsewhere.value), states: S0.states || [], season: { from: st.from.value.trim(), to: st.to.value.trim() }, since: since.value,
+    comply: st.comply.value.trim(), depart: st.depart.value.trim(), topic: st.topic.value.trim(), equipment: st.equipment.value.trim(), risk: st.risk.value.trim() } : undefined;
   const collect = () => ({ title: title.value.trim(), decision: decision.value.trim(), regions: region.value(), since: since.value,
     out_of_scope: oos.value.split("\n").map(s => s.trim()).filter(Boolean), manager_explanation: mine.value.trim(),
-    questions_for_manager: d.questions_for_manager || [] });
+    questions_for_manager: d.questions_for_manager || [], ...(situation() ? { situation: situation() } : {}) });
   const save = async () => api(`/api/problems/${pid}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ definition: collect() }) });
   put($app, head,
     h("section", { class: "card", style: "display:flex;flex-direction:column;gap:16px" },
@@ -231,6 +339,9 @@ async function pageProblem(pid) {
         h("div", { class: "fieldset" }, region, h("span", { class: "tiny muted", style: "font-weight:400" }, "Tick one or more ATC regions, or the whole trail.")),
         f("Since", since, "Only journals from this year on are read. Leave it at “Any year” to read all 25 years (slower).")),
       f("Not part of this problem (optional, one per line)", oos, "Things that look similar but should be left out, e.g. fuel canisters for a bear canister problem."),
+      h("div", { class: "fieldset" }, h("label", { style: "display:flex;gap:8px;align-items:center;font-weight:700" }, st.on, "This problem is about one stretch of trail with a rule there"),
+        h("span", { class: "tiny muted", style: "font-weight:400" }, "Then every hiker who passed the stretch while the rule applied is read, and sorted by where they slept: camped inside (kept the rule, departed, or not said) or stayed outside (because of the rule, because of the risk it is about, for other reasons, or no reason). Check the place names: they decide who is found."),
+        stBody),
       h("div", { class: "fieldset" },
         h("span", {}, "Your own explanation (optional)"),
         h("span", { class: "small", style: "color:var(--ink2);line-height:1.5;font-weight:400" },
@@ -297,7 +408,7 @@ async function pageRaw(pid) {
       h("span", {}, h("span", { class: "big" }, fmt(c.accounts)), " accounts in ", h("b", {}, fmt(c.entries)), " entries"),
       h("span", {}, "Filter: ", h("b", {}, c.filter)),
       prev && prev.filter !== c.filter ? h("span", { class: "cmp" }, `Before: ${fmt(prev.accounts)} accounts in ${fmt(prev.entries)} entries (${prev.filter})`) : null),
-    h("div", { class: "stats small" }, ...opts.map(o => h("span", { class: "chip " + (o.keeps_norm ? "kept" : "dep") }, `${o.label}: ${fmt(c.by_option[o.id] || 0)}`)),
+    h("div", { class: "stats small" }, ...opts.map(o => { const sd = (c.option_sides || {})[o.id] || (o.keeps_norm ? "kept" : "broke"); return h("span", { class: "chip " + (sd === "kept" ? "kept" : sd === "broke" ? "dep" : "") }, `${o.label}: ${fmt(c.by_option[o.id] || 0)}`); }),
       h("span", { class: "chip" }, `something else or unclear: ${fmt((c.by_option["none of these"] || 0) + (c.by_option["unclear"] || 0))}`)),
     h("div", { class: "tiny muted" }, d.options_origin ? "The choices above were found in hikers' journals, not set in advance." : ""),
     h("div", { class: "small muted" }, `Own experience ${fmt(c.own[1] || 0)} · observed or heard ${fmt(c.own[0] || 0)} · reason stated ${fmt(c.stated[1] || 0)}. `,
@@ -356,13 +467,39 @@ async function entryCard(row) {
 // ── View 3: hikers' explanations ──
 function hashParam(k) { return new URLSearchParams(location.hash.split("?")[1] || "").get(k); }
 function setHashParam(k, v) { const q = new URLSearchParams(location.hash.split("?")[1] || ""); v == null ? q.delete(k) : q.set(k, v); location.hash = location.hash.split("?")[0] + (q.toString() ? "?" + q : ""); }
-const SIDE = { kept: "Kept to the norm", broke: "Departed from the norm", neutral: "Rule not involved", other: "Something else or unclear" };
+const SIDE0 = { kept: "Kept to the norm", broke: "Departed from the norm", neutral: "Alternative: no sign the rule mattered", other: "Something else or unclear" };
+let SIDE = { ...SIDE0 };
+// An account in place of a quote fragment: the model's plain summary of the entry (pipeline 1.7), marked as such.
+// Runs from before 1.7 have no summary and show the hiker's words as before.
+function accText(a) {
+  if (a.summary) return h("p", { class: "accsum" }, h("span", { class: "tiny muted" }, "Summary of the entry: "), a.summary);
+  return h("p", { class: "quote" }, "“", a.words || "", "”", a.words_check === "not_found" ? h("span", { class: "tiny muted" }, " (wording not found in the entry; read it to check)") : null);
+}
+// Pass-through problems: every hiker who passed the section, by where they slept and what they say.
+function passBox(Pz) {
+  if (!Pz) return null;
+  const n = x => fmt(x), pc = x => Pz.total ? ` (${Math.round(100 * x / Pz.total)}%)` : "";
+  const I = Pz.inside, O = Pz.outside, ti = I.in_ok + I.in_dep + I.in_none, to = O.out_rule + (O.out_risk || 0) + O.out_alt + O.out_none;
+  return h("section", { class: "card passbox", "aria-label": "Hikers who passed the section" },
+    h("div", { class: "kicker" }, "Everyone who passed the section"),
+    h("p", { class: "small" }, h("b", {}, n(Pz.total)), ` hikers' journals pass ${Pz.section.split("(")[0].trim()} while the rule was in force. Where they spent the night:`),
+    h("div", { class: "passcols" },
+      h("div", {}, h("b", {}, `Camped in the section: ${n(ti)}${pc(ti)}`),
+        h("ul", { class: "small" }, h("li", {}, `${Pz.comply}: ${n(I.in_ok)}`), h("li", { class: "dep" }, `${Pz.depart} (departed): ${n(I.in_dep)}`),
+          h("li", { class: "muted" }, `${Pz.topic} not mentioned: ${n(I.in_none)}`))),
+      h("div", {}, h("b", {}, `Stayed outside the section: ${n(to)}${pc(to)}`),
+        h("ul", { class: "small" }, h("li", {}, `because of the rule: ${n(O.out_rule)}`), h("li", {}, `because of ${Pz.risk}: ${n(O.out_risk || 0)}`), h("li", {}, `for other reasons (alternative): ${n(O.out_alt)}` + (Pz.alt_equipped && Pz.equipment ? `; ${n(Pz.alt_equipped)} of those outside without the rule as a reason carried ${Pz.equipment}` : "")),
+          h("li", { class: "muted" }, `no reason given: ${n(O.out_none)}`)))),
+    Pz.unclear ? h("p", { class: "tiny muted" }, `Included in the ${n(Pz.total)}: ${n(Pz.unclear)} whose entries don't say where they slept.`) : null,
+    (Pz.observed.kept + Pz.observed.departed) ? h("p", { class: "tiny muted" }, `Other hikers they wrote about in the section (not counted): ${n(Pz.observed.kept)} keeping the rule, ${n(Pz.observed.departed)} departing from it.`) : null,
+    h("p", { class: "tiny muted" }, `Counts are hikers who kept journals, not everyone on the trail. Many campers don't write about ${Pz.topic}, so the departed count is a floor.`));
+}
 
 function threeBar(k, n, d, max, withNeutral) {
   const w = (v, room) => `${Math.max(v ? 3 : 0, room * v / Math.max(1, max))}%`;
   return h("span", { class: "three" + (withNeutral ? "" : " noneutral"), "aria-hidden": "true" },
     h("span", { class: "l" }, h("span", { class: "nk" }, String(k)), h("span", { class: "bk", style: `width:${w(k, 70)}` })),
-    withNeutral ? h("span", { class: "c" }, h("span", { class: "bn", style: `width:${w(n, 100)}` }), h("span", { class: "nn" }, String(n))) : h("span", { class: "mid" }),
+    withNeutral ? h("span", { class: "c" }, h("span", { class: "nn alt" }, String(n))) : h("span", { class: "mid" }),
     h("span", { class: "r" }, h("span", { class: "bd", style: `width:${w(d, 70)}` }), h("span", { class: "nd" }, String(d))));
 }
 
@@ -374,19 +511,20 @@ async function pageExplanations(pid) {
   const sel = X.rows.find(r => r.eid === hashParam("ex")) || X.rows[0];
   const max = Math.max(1, ...X.rows.map(r => Math.max(r.kept, r.broke, r.neutral || 0)));
   const N = X.has_neutral, U = X.sides;
+  SIDE = { ...SIDE0, ...(X.side_labels || {}) };
   const tick = async (r, box) => { try { await api(`/api/p/${pid}/ticks`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "hiker", ref: r.eid, included: box.checked }) }); } catch (e) { box.checked = !box.checked; alert(e.message); } };
   const list = h("nav", { class: "nav exlist noprint", "aria-label": "Hikers' explanations" },
     h("h2", {}, "How hikers explained their choice"),
     X.small ? h("div", { class: "warn" }, `Only ${X.denom} accounts with a stated reason in this time (fewer than ${META.min_n}), so the list is in A–Z order, not ranked. Choose a longer time to rank it.`) : null,
     h("p", { class: "tiny muted" }, (X.small ? "" : `Most-given first, among ${fmt(X.denom)} hikers who wrote about their own choice and gave a reason (${X.filter}). `) +
-      `Bars count those accounts: kept to the norm (left)${N ? ", rule not involved (grey, middle: e.g. a night already planned elsewhere)" : ""}, departed from it (right). Accounts a hiker only observed or heard about are listed but not counted. Tick an explanation to include it in the summary.`),
+      `Bars count those accounts: kept (left) and departed (right).${N ? " The grey number in the middle is the alternative: hikers who took another way, with no sign the rule played a part. It is its own count, not part of the bars." : ""} Accounts a hiker only observed or heard about are listed but not counted.${MODE === "static" ? "" : " Tick an explanation to include it in the summary."}`),
     h("div", { class: "three tiny" + (N ? "" : " noneutral"), style: "font-weight:700", "aria-hidden": "true" }, h("span", { class: "l", style: "color:var(--kept)" }, "Kept"),
-      N ? h("span", { class: "c", style: "color:var(--mute)" }, "Not involved") : h("span", { class: "mid", style: "visibility:hidden" }), h("span", { class: "r", style: "color:var(--dep)" }, "Departed")),
+      N ? h("span", { class: "c", style: "color:var(--mute)" }, "Alternative") : h("span", { class: "mid", style: "visibility:hidden" }), h("span", { class: "r", style: "color:var(--dep)" }, "Departed")),
     ...X.rows.map(r => {
       const box = h("input", { type: "checkbox", "aria-label": `Include ${r.name} in the summary` }); box.checked = r.included;
       box.addEventListener("change", () => tick(r, box));
-      return h("div", { class: "exrow" }, h("label", { class: "incl", title: "Include in the summary" }, box),
-        h("button", { class: "row", "aria-current": r.eid === sel.eid ? "true" : null, "aria-label": `${r.name}: ${r.n} of ${X.denom} accounts, ${r.kept} kept to the norm, ${N ? r.neutral + " rule not involved, " : ""}${r.broke} departed`, onclick: () => setHashParam("ex", r.eid) },
+      return h("div", { class: "exrow" }, MODE === "static" ? null : h("label", { class: "incl", title: "Include in the summary" }, box),
+        h("button", { class: "row", "aria-current": r.eid === sel.eid ? "true" : null, "aria-label": `${r.name}: ${r.n} of ${X.denom} accounts, ${r.kept} kept to the norm, ${N ? r.neutral + " alternative, " : ""}${r.broke} departed`, onclick: () => setHashParam("ex", r.eid) },
           h("b", {}, r.name),
           h("span", { class: "tiny muted" }, `${fmt(r.n)} of ${fmt(X.denom)} accounts` + (r.observed ? ` · ${r.observed} observed` : "")),
           threeBar(r.kept, r.neutral || 0, r.broke, max, N)));
@@ -394,7 +532,7 @@ async function pageExplanations(pid) {
     h("p", { class: "tiny muted" }, `${fmt(X.none)} accounts with a stated reason fit none of these explanations.`),
     h("div", { class: "unstated small" }, h("b", {}, "Not counted above: no reason given. "),
       `Kept to the norm: ${fmt(U.kept.unstated)} of ${fmt(U.kept.stated + U.kept.unstated)} gave no reason` +
-      (N ? `; rule not involved: ${fmt(U.neutral.unstated)} of ${fmt(U.neutral.stated + U.neutral.unstated)}` : "") +
+      (N ? `; alternative: ${fmt(U.neutral.unstated)} of ${fmt(U.neutral.stated + U.neutral.unstated)}` : "") +
       `; departed: ${fmt(U.broke.unstated)} of ${fmt(U.broke.stated + U.broke.unstated)}. ` +
       (U.broke.stated + U.broke.unstated && U.broke.unstated / (U.broke.stated + U.broke.unstated) > (U.kept.unstated + 1) / (U.kept.stated + U.kept.unstated + 1)
         ? "Hikers who departed explain themselves less often, so the right side is smaller than how often it happens in the journals." : "")));
@@ -404,27 +542,30 @@ async function pageExplanations(pid) {
       h("div", { style: "display:flex;flex-direction:column;gap:8px;max-width:760px" },
         h("a", { href: "#/", class: "small noprint" }, "← All problems"), h("div", { class: "eyebrow" }, "Decision context · " + d.title),
         h("h1", {}, d.decision ? d.decision.charAt(0).toUpperCase() + d.decision.slice(1) : d.title),
-        h("p", { class: "lead" }, "The reasons hikers gave for the choice they made, in their own words.")),
+        h("p", { class: "lead" }, "The reasons hikers gave for the choice they made.")),
       h("div", { class: "note" }, h("b", {}, "Reading this view"),
-        h("div", {}, "Explanations were found by reading every account with a stated reason. Each quote is the hiker's own words, checked against the journal."),
+        h("div", {}, "Explanations were found by reading every account with a stated reason. Each account is a short summary of the hiker's entry, written by the model; “Read the entry” opens the hiker's own words."),
         h("div", { class: "muted" }, "Counts show what hikers wrote about, not how often it happens on the trail."))),
     ...[tabs(pid, "explanations", true), filterBar(),
     (reachesBefore2011() && !(+String(d.since || "").slice(0, 4) >= 2011)) ? h("div", { class: "tiny muted" }, PRE2011) : null,
+    passBox(X.passes),
     h("div", { class: "cols" }, list, detail)].filter(Boolean));
   if (sel) await showExplanation(pid, sel, X, detail); else put(detail, h("p", {}, "No explanations under this filter."));
 }
 
 async function showExplanation(pid, r, X, detail) {
   const E = await api(`/api/p/${pid}/explanations/${r.eid}${fq()}`);
+  SIDE = { ...SIDE0, ...(E.side_labels || {}) };
   const card = a => {
     return h("article", { class: "acc" },
       h("div", { class: "badges" },
         h("span", { class: "chip " + (a.side === "kept" ? "kept" : a.side === "broke" ? "dep" : "") }, a.option_label),
         a.own ? null : h("span", { class: "chip" }, "Observed"),
         a.main ? null : h("span", { class: "chip" }, "Second reason"),
+        a.equipped && a.side === "neutral" && E.equipment ? h("span", { class: "chip" }, "Carried " + E.equipment) : null,
         a.place_known ? null : h("span", { class: "chip" }, "Place unknown")),
-      h("p", { class: "quote" }, "“", a.words || "", "”", a.words_check === "not_found" ? h("span", { class: "tiny muted" }, " (wording not found in the entry; read it to check)") : null),
-      a.context && a.words && !a.context.toLowerCase().includes(a.words.toLowerCase().slice(0, 40)) || (a.context && a.words && a.context.length > a.words.length + 20)
+      accText(a),
+      !a.summary && (a.context && a.words && !a.context.toLowerCase().includes(a.words.toLowerCase().slice(0, 40)) || (a.context && a.words && a.context.length > a.words.length + 20))
         ? h("p", { class: "small muted" }, "From: “", a.context, "”") : null,
       a.measures.length ? h("p", { class: "tiny muted" }, "Measures mentioned: " + a.measures.join(", ")) : null,
       h("div", { class: "accfoot" }, h("span", { class: "tiny muted" }, `${a.year} · ${a.hiker} · `, h("a", { href: `#/p/${pid}/raw?years=all&entry=${a.row}` }, "Read the entry"))));
@@ -434,6 +575,12 @@ async function showExplanation(pid, r, X, detail) {
   const side = k => {
     const L = E.accounts.filter(a => a.side === k);
     if ((k === "other" || k === "neutral") && !L.length) return null;
+    if (k === "neutral") {                       // the alternative: its own section, folded
+      const det = h("details", { class: "altsec" }, h("summary", {}, h("b", {}, SIDE.neutral), ` (${L.length})`),
+        h("p", { class: "tiny muted" }, "These hikers took another way, and their entries give no sign the rule played a part. They are not counted on either side."),
+        ...L.map(card));
+      return det;
+    }
     const firstUnknown = L.findIndex(a => !a.place_known);
     const cards = L.flatMap((a, i) => [E.grouped && i === firstUnknown ? h("div", { class: "groupnote" }, h("b", {}, "Place unknown"), h("span", { class: "tiny muted" }, "These may be outside the problem's region.")) : null, card(a)]).filter(Boolean);
     const box = h("div", { class: "list" }, h("div", { class: "sidehead " + k }, h("span", {}, SIDE[k]), h("span", {}, String(L.length))));
@@ -453,8 +600,8 @@ async function showExplanation(pid, r, X, detail) {
     E.summary ? h("section", { class: "insum", "aria-label": "In short" },
       h("div", { class: "kicker" }, "In short"),
       h("p", {}, E.summary),
-      ...E.accounts.filter(a => E.typical.includes(a.aid)).map(a => h("p", { class: "small" }, h("span", { class: "chip " + (a.side === "kept" ? "kept" : a.side === "broke" ? "dep" : "") }, SIDE[a.side] || a.side), " “", a.words, "” ", h("span", { class: "tiny muted" }, `${a.year} · ${a.hiker}`))),
-      h("p", { class: "tiny muted" }, "Written by the model from up to 60 of these quotes, all years. " + (many ? "Below, each side shows its newest accounts first; open the rest with “Show all”." : ""))) : null,
+      ...E.accounts.filter(a => E.typical.includes(a.aid)).map(a => h("p", { class: "small" }, h("span", { class: "chip " + (a.side === "kept" ? "kept" : a.side === "broke" ? "dep" : "") }, SIDE[a.side] || a.side), " ", a.summary || `“${a.words}”`, " ", h("span", { class: "tiny muted" }, `${a.year} · ${a.hiker}`))),
+      h("p", { class: "tiny muted" }, "Written by the model from up to 60 of these accounts, all years. " + (many ? "Below, each side shows its newest accounts first; open the rest with “Show all”." : ""))) : null,
     h("p", { class: "tiny muted" }, `Accounts newest first.${E.grouped ? " Accounts with no known place come after the others on each side." : ""}`),
     h("div", { class: "sides" }, side("kept"), side("broke")), side("neutral"), side("other")].filter(Boolean));
 }
@@ -504,7 +651,7 @@ async function pageManagers(pid) {
       const box = h("input", { type: "checkbox", "aria-label": `Include run ${i + 1} in the summary` }); box.checked = r.included;
       box.addEventListener("change", () => tick(r, box));
       const st = r.status === "done" ? "" : r.status === "failed" ? " · failed" : ` · reading ${r.judged} of ${r.total}`;
-      return h("div", { class: "exrow" }, h("label", { class: "incl", title: "Include in the summary" }, box),
+      return h("div", { class: "exrow" }, MODE === "static" ? null : h("label", { class: "incl", title: "Include in the summary" }, box),
         h("button", { class: "run", "aria-current": r.hid === cur.hid ? "true" : null, onclick: () => setHashParam("run", r.hid) },
           h("b", {}, `Run ${i + 1} · ${r.kind}${st}`), h("span", { class: "small" }, r.text)));
     }),
@@ -528,7 +675,7 @@ async function pageManagers(pid) {
     h("div", { class: "badges" },
       h("span", { class: "chip " + (a.side === "kept" ? "kept" : a.side === "broke" ? "dep" : "") }, a.option_label),
       a.own ? null : h("span", { class: "chip" }, "Observed"), a.place_known ? null : h("span", { class: "chip" }, "Place unknown"), ...chips(a)),
-    h("p", { class: "quote" }, "“", a.words || "", "”", a.words_check === "not_found" ? h("span", { class: "tiny muted" }, " (wording not found in the entry; read it to check)") : null),
+    accText(a),
     h("div", { class: "accfoot" }, h("span", { class: "tiny muted" }, `${a.year} · ${a.hiker} · `, h("a", { href: `#/p/${pid}/raw?years=all&entry=${a.row}` }, "Read the entry"))));
   const col = (k, cls) => {
     const L = D.accounts.filter(a => a.label === k);
@@ -613,12 +760,13 @@ async function pageSummary(pid) {
 async function pageExport(pid) {
   const p = await api(`/api/problems/${pid}`), d = p.definition;
   DONE[pid] = p.status === "done";
-  const parts = [["summary", "Summary", DONE[pid]], ["explanations", "Hikers' explanations", DONE[pid]], ["managers", "Manager's explanation (your runs)", DONE[pid]], ["raw", "Raw journal entries", true]];
+  const live = MODE === "live";
+  const parts = [["summary", "Summary", DONE[pid] && live], ["explanations", "Hikers' explanations", DONE[pid]], ["managers", "Manager's explanation (your runs)", DONE[pid] && live], ["raw", "Raw journal entries", true]];
   const boxes = parts.map(([id, label, ok]) => h("label", {}, h("input", { type: "checkbox", value: id, ...(ok ? { checked: id !== "raw" } : { disabled: true }) }), label));
   const msg = h("p", { class: "small muted", role: "status" });
   const e = x => String(x ?? "").replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
-  const sideName = { kept: "Kept to the norm", neutral: "Rule not involved", broke: "Departed from the norm", other: "Something else or unclear" };
-  const quote = a => `<p class="small">“${e(a.words)}” <span class="tiny muted">${e(a.option_label)} · ${a.year} · ${e(a.hiker)}</span></p>`;
+  let sideName = { ...SIDE0 };
+  const quote = a => `<p class="small">${a.summary ? e(a.summary) : `“${e(a.words)}”`} <span class="tiny muted">${e(a.option_label)} · ${a.year} · ${e(a.hiker)}</span></p>`;
   async function partSummary() {
     const S = await api(`/api/p/${pid}/summary`);
     if (!S.saved) return `<h2>Summary</h2><p class="muted">No summary written yet (Summary tab).</p>`;
@@ -629,12 +777,14 @@ async function pageExport(pid) {
   }
   async function partHikers() {
     const X = await api(`/api/p/${pid}/explanations${fq()}`);
+    sideName = { ...SIDE0, ...(X.side_labels || {}) };
     let out = `<h2>Hikers' explanations</h2><p class="small muted">${e(X.filter)} · most given first among ${X.denom} hikers who wrote about their own choice and gave a reason.</p>`;
+    if (X.passes) { const Pz = X.passes, I = Pz.inside, O = Pz.outside; out += `<section class="card"><p><b>Everyone who passed the section: ${Pz.total}.</b> Camped in the section: ${I.in_ok + I.in_dep + I.in_none} (${e(Pz.comply)} ${I.in_ok}; ${e(Pz.depart)} ${I.in_dep}; ${e(Pz.topic)} not mentioned ${I.in_none}). Stayed outside: ${O.out_rule + (O.out_risk || 0) + O.out_alt + O.out_none} (because of the rule ${O.out_rule}; because of ${e(Pz.risk)} ${O.out_risk || 0}; other reasons ${O.out_alt}; no reason ${O.out_none}). Where they slept unclear: ${Pz.unclear}.</p><p class="tiny muted">Counts are hikers who kept journals, not everyone on the trail.</p></section>`; }
     for (const [i, r] of X.rows.entries()) {
       msg.textContent = `Collecting hikers' explanations (${i + 1} of ${X.rows.length})…`;
       const E = await api(`/api/p/${pid}/explanations/${r.eid}${fq()}`);
       out += `<section class="card" style="margin:12px 0"><h3>${i + 1}. ${e(r.name)}</h3><p>${e(r.description)}</p>` +
-        `<p class="small"><b>${r.n} of ${X.denom}</b> · kept ${r.kept}${X.has_neutral ? ` · rule not involved ${r.neutral}` : ""} · departed ${r.broke}${r.measures.length ? ` · measures mentioned: ${e(r.measures.map(([t, n]) => `${t} (${n})`).join(", "))}` : ""}</p>` +
+        `<p class="small"><b>${r.n} of ${X.denom}</b> · kept ${r.kept}${X.has_neutral ? ` · alternative ${r.neutral}` : ""} · departed ${r.broke}${r.measures.length ? ` · measures mentioned: ${e(r.measures.map(([t, n]) => `${t} (${n})`).join(", "))}` : ""}</p>` +
         (E.summary ? `<p><b>In short:</b> ${e(E.summary)}</p>` : "") +
         ["kept", "neutral", "broke"].map(k => { const L = E.accounts.filter(a => a.side === k).slice(0, 4); return L.length ? `<p class="tiny muted" style="margin-top:8px">${sideName[k]}</p>` + L.map(quote).join("") : ""; }).join("") + `</section>`;
     }
@@ -688,9 +838,9 @@ async function pageExport(pid) {
 // ── Router ──
 async function render() {
   try {
+    if (!TOKEN && MODE === "live") { if (await staticReady()) { MODE = "static"; META = null; } else return pageSignIn(); }
     if (!_healthTimer) { checkHealth(); _healthTimer = setInterval(checkHealth, 60000); }
-    if (!TOKEN) return pageSignIn();
-    if (!USER) USER = await api("/api/me");
+    if (MODE === "live" && !USER) USER = await api("/api/me");
     if (!META) META = await api("/api/meta");
     const r = route();
     if (!r[0]) return await pageProblems();
@@ -703,10 +853,16 @@ async function render() {
     put($app, h("p", {}, "This view is not built yet. ", h("a", { href: "#/" }, "Back to problems")));
     } catch (e) {
     if (e instanceof SignInNeeded) return pageSignIn("Please sign in again.");
-    if (e instanceof Offline) { checkHealth(); return put($app, h("p", { style: "margin-top:24px" }, h("button", { onclick: render }, "Try again"))); }
+    if (e instanceof Offline) {
+      if (await staticReady()) { MODE = "static"; META = null; checkHealth(); return render(); }   // computer off: published copy
+      checkHealth(); return put($app, h("p", { style: "margin-top:24px" }, h("button", { onclick: render }, "Try again")));
+    }
+    if (e instanceof NeedsLive) return put($app, h("p", { style: "margin-top:12px" }, h("a", { href: "#/" }, "← All problems")),
+      h("section", { class: "card", style: "display:flex;flex-direction:column;gap:10px;max-width:640px" }, h("h2", {}, "Needs sign-in"),
+        h("p", {}, e.message + " Finished problems can still be read in the other tabs."), h("div", { class: "toolbar" }, h("button", { onclick: () => pageSignIn() }, "Sign in"))));
     put($app, h("div", { class: "warn" }, "Something went wrong: " + e.message), h("p", {}, h("a", { href: "#/" }, "Back to problems")));
   } finally {
-    if (USER && TOKEN && !document.querySelector("#app .userbar")) { const ub = userBar(); if (ub) $app.prepend(ub); }
+    if ((MODE === "static" || (USER && TOKEN)) && !document.querySelector("#app .userbar") && !document.querySelector("#app form.signin")) { const ub = userBar(); if (ub) $app.prepend(ub); }
   }
 }
 render();
