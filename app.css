@@ -119,7 +119,7 @@ button.small{min-height:34px;padding:0 10px;font-size:13px}
 }
 
 /* three sides: kept | rule not involved | departed */
-.three{display:grid;grid-template-columns:1fr 64px 1fr;align-items:center;gap:6px;width:100%}
+.three{display:grid;grid-template-columns:1fr 2px 1fr 52px;align-items:center;gap:6px;width:100%}
 .three.noneutral{grid-template-columns:1fr 2px 1fr}
 .three .l,.three .r{display:flex;align-items:center;gap:6px}.three .l{justify-content:flex-end}
 .three .c{display:flex;align-items:center;justify-content:center;gap:4px;font-size:12px}
@@ -152,7 +152,7 @@ th{font-size:13px;color:var(--mute)}
 /* pipeline 1.7: entry summaries, the alternative as its own section, everyone who passed the section */
 .accsum{font-size:15.5px;line-height:1.5;color:var(--ink);margin:4px 0}
 .nn.alt{background:#eceeec;border-radius:10px;padding:1px 8px}
-.three .c{border-left:2px solid var(--ink);border-right:2px solid var(--ink)}
+.three .c{justify-content:flex-end}
 details.altsec{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff}
 details.altsec > summary{cursor:pointer;font-size:15px}
 details.altsec[open] > summary{margin-bottom:8px}
@@ -162,3 +162,12 @@ details.altsec[open] > summary{margin-bottom:8px}
 .passcols ul{margin:4px 0 0;padding-left:18px;line-height:1.6}
 .passcols li.dep{color:var(--dep)}
 @media (max-width:700px){.passcols{grid-template-columns:1fr}}
+/* pipeline 1.8: accuracy check */
+.checkbox{margin:6px 0;display:flex;flex-direction:column;gap:4px}
+.checkbox p{margin:0}
+.checklist{margin:2px 0 0;padding-left:18px;line-height:1.6;columns:2;column-gap:28px}
+.lowcheck{border-color:var(--dep)}
+@media (max-width:700px){.checklist{columns:1}}
+/* pipeline 1.9: accounts from elsewhere on the trail, shown marked and never counted */
+.elsechip{background:#efe6f6;color:#5b3a78;border-color:#d9c6ea}
+details.elsesec{border-style:dashed}
