@@ -324,7 +324,9 @@ async function pageProblem(pid) {
   const situation = () => st.on.checked ? { description: st.description.value.trim(), inside: split(st.inside.value), outside: split(st.outside.value),
     elsewhere: split(st.elsewhere.value), states: S0.states || [], season: { from: st.from.value.trim(), to: st.to.value.trim() }, since: since.value,
     comply: st.comply.value.trim(), depart: st.depart.value.trim(), topic: st.topic.value.trim(), equipment: st.equipment.value.trim(), risk: st.risk.value.trim() } : undefined;
+  const away = h("input", { type: "checkbox" }); away.checked = !!d.include_elsewhere;
   const collect = () => ({ title: title.value.trim(), decision: decision.value.trim(), regions: region.value(), since: since.value,
+    include_elsewhere: away.checked,
     out_of_scope: oos.value.split("\n").map(s => s.trim()).filter(Boolean), manager_explanation: mine.value.trim(),
     questions_for_manager: d.questions_for_manager || [], ...(situation() ? { situation: situation() } : {}) });
   const save = async () => api(`/api/problems/${pid}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ definition: collect() }) });
@@ -339,6 +341,8 @@ async function pageProblem(pid) {
         h("div", { class: "fieldset" }, region, h("span", { class: "tiny muted", style: "font-weight:400" }, "Tick one or more ATC regions, or the whole trail.")),
         f("Since", since, "Only journals from this year on are read. Leave it at “Any year” to read all 25 years (slower).")),
       f("Not part of this problem (optional, one per line)", oos, "Things that look similar but should be left out, e.g. fuel canisters for a bear canister problem."),
+      h("div", { class: "fieldset" }, h("label", { style: "display:flex;gap:8px;align-items:center;font-weight:700" }, away, "Also show hikers from other regions (optional)"),
+        h("span", { class: "tiny muted", style: "font-weight:400" }, "Their reasons appear marked “Elsewhere”, but they are never counted in this problem's numbers. Takes longer: the rest of the trail is read too. Only used when the problem has regions or one stretch of trail.")),
       h("div", { class: "fieldset" }, h("label", { style: "display:flex;gap:8px;align-items:center;font-weight:700" }, st.on, "This problem is about one stretch of trail with a rule there"),
         h("span", { class: "tiny muted", style: "font-weight:400" }, "Then every hiker who passed the stretch while the rule applied is read, and sorted by where they slept: camped inside (kept the rule, departed, or not said) or stayed outside (because of the rule, because of the risk it is about, for other reasons, or no reason). Check the place names: they decide who is found."),
         stBody),
@@ -428,7 +432,7 @@ async function pageRaw(pid) {
             h("span", { class: "tiny muted" }, " We could not tell where these were written, so they may be outside " + c.regions.join(", ") + ". They come after the entries we can place."))
         : null,
       h("button", { class: "row" + (r.place_known ? "" : " unknown"), "data-row": r.row, onclick: () => showEntry(r.row) },
-        h("span", { class: "tiny muted" }, `${r.date} · ${r.hiker}`, r.place_known ? null : h("span", { class: "chip mini" }, "place unknown")),
+        h("span", { class: "tiny muted" }, `${r.date} · ${r.hiker}`, r.elsewhere ? h("span", { class: "chip mini elsechip" }, "elsewhere") : r.place_known ? null : h("span", { class: "chip mini" }, "place unknown")),
         h("span", { style: "font-weight:600" }, r.title))]).filter(Boolean),
     rows.length > 400 ? h("p", { class: "small muted" }, `Showing the first 400 of ${fmt(rows.length)}. Narrow the filter or search to see others.`) : null);
   const main = h("main", { class: "read", id: "reader" });
@@ -475,6 +479,17 @@ function accText(a) {
   if (a.summary) return h("p", { class: "accsum" }, h("span", { class: "tiny muted" }, "Summary of the entry: "), a.summary);
   return h("p", { class: "quote" }, "“", a.words || "", "”", a.words_check === "not_found" ? h("span", { class: "tiny muted" }, " (wording not found in the entry; read it to check)") : null);
 }
+// The accuracy check (pipeline 1.8): a second, differently worded reading of up to 30 accounts per group.
+function checkBox(K) {
+  if (!K || !K.length) return null;
+  const low = K.filter(x => x.low);
+  return h("section", { class: "card checkbox" + (low.length ? " lowcheck" : ""), "aria-label": "Accuracy check" },
+    h("div", { class: "kicker" }, "Checked by a second reading"),
+    h("p", { class: "tiny muted" }, "Up to 30 accounts in each group were read again with a differently worded question, without the first answer. How often the second reading put them in the same group:"),
+    h("ul", { class: "small checklist" }, ...K.map(x => h("li", { class: x.low ? "dep" : "" },
+      `${x.label}: ${x.agree} of ${x.n} agree (${Math.round(100 * x.agree / Math.max(1, x.n))}%)` + (x.low ? " — read these with care" : "")))),
+    low.length ? h("p", { class: "tiny" }, "Groups under 80% are less reliable: open “Read the entry” before drawing conclusions from them.") : null);
+}
 // Pass-through problems: every hiker who passed the section, by where they slept and what they say.
 function passBox(Pz) {
   if (!Pz) return null;
@@ -495,12 +510,21 @@ function passBox(Pz) {
     h("p", { class: "tiny muted" }, `Counts are hikers who kept journals, not everyone on the trail. Many campers don't write about ${Pz.topic}, so the departed count is a floor.`));
 }
 
+// Kept | Departed, then the alternative as its own count (not part of the bars)
 function threeBar(k, n, d, max, withNeutral) {
   const w = (v, room) => `${Math.max(v ? 3 : 0, room * v / Math.max(1, max))}%`;
   return h("span", { class: "three" + (withNeutral ? "" : " noneutral"), "aria-hidden": "true" },
     h("span", { class: "l" }, h("span", { class: "nk" }, String(k)), h("span", { class: "bk", style: `width:${w(k, 70)}` })),
-    withNeutral ? h("span", { class: "c" }, h("span", { class: "nn alt" }, String(n))) : h("span", { class: "mid" }),
-    h("span", { class: "r" }, h("span", { class: "bd", style: `width:${w(d, 70)}` }), h("span", { class: "nd" }, String(d))));
+    h("span", { class: "mid" }),
+    h("span", { class: "r" }, h("span", { class: "bd", style: `width:${w(d, 70)}` }), h("span", { class: "nd" }, String(d))),
+    withNeutral ? h("span", { class: "c" }, h("span", { class: "nn alt" }, String(n))) : null);
+}
+// Explanations in side order: mostly kept first, then mostly departed, then mostly alternative; most given first within.
+function sideSorted(X) {
+  if (X.small) return X.rows;
+  const side = r => { const v = [r.kept, r.broke, r.neutral || 0]; return v.indexOf(Math.max(...v)); };
+  const grp = r => r.n ? side(r) : 3;          // only from elsewhere on the trail: last
+  return [...X.rows].sort((a, b) => grp(a) - grp(b) || b.n - a.n || (b.elsewhere || 0) - (a.elsewhere || 0));
 }
 
 async function pageExplanations(pid) {
@@ -508,6 +532,7 @@ async function pageExplanations(pid) {
   DONE[pid] = p.status === "done";
   if (!DONE[pid]) { location.hash = `#/p/${pid}`; return; }
   const X = await api(`/api/p/${pid}/explanations${fq()}`);
+  X.rows = sideSorted(X);
   const sel = X.rows.find(r => r.eid === hashParam("ex")) || X.rows[0];
   const max = Math.max(1, ...X.rows.map(r => Math.max(r.kept, r.broke, r.neutral || 0)));
   const N = X.has_neutral, U = X.sides;
@@ -516,17 +541,18 @@ async function pageExplanations(pid) {
   const list = h("nav", { class: "nav exlist noprint", "aria-label": "Hikers' explanations" },
     h("h2", {}, "How hikers explained their choice"),
     X.small ? h("div", { class: "warn" }, `Only ${X.denom} accounts with a stated reason in this time (fewer than ${META.min_n}), so the list is in A–Z order, not ranked. Choose a longer time to rank it.`) : null,
-    h("p", { class: "tiny muted" }, (X.small ? "" : `Most-given first, among ${fmt(X.denom)} hikers who wrote about their own choice and gave a reason (${X.filter}). `) +
-      `Bars count those accounts: kept (left) and departed (right).${N ? " The grey number in the middle is the alternative: hikers who took another way, with no sign the rule played a part. It is its own count, not part of the bars." : ""} Accounts a hiker only observed or heard about are listed but not counted.${MODE === "static" ? "" : " Tick an explanation to include it in the summary."}`),
+    h("p", { class: "tiny muted" }, (X.small ? "" : `Mostly kept first, then mostly departed, then mostly alternative; most given first within each. Among ${fmt(X.denom)} hikers who wrote about their own choice and gave a reason (${X.filter}). `) +
+      `Bars count those accounts: kept (left) and departed (right).${N ? " The grey number on the right is the alternative: hikers who took another way, with no sign the rule played a part. It is its own count, not part of the bars." : ""} Accounts a hiker only observed or heard about are listed but not counted.${X.elsewhere ? ` “+N elsewhere” are hikers from other places on the trail (${fmt(X.elsewhere)} in all): their reasons are shown, marked “Elsewhere”, but never counted.` : ""}${MODE === "static" ? "" : " Tick an explanation to include it in the summary."}`),
     h("div", { class: "three tiny" + (N ? "" : " noneutral"), style: "font-weight:700", "aria-hidden": "true" }, h("span", { class: "l", style: "color:var(--kept)" }, "Kept"),
-      N ? h("span", { class: "c", style: "color:var(--mute)" }, "Alternative") : h("span", { class: "mid", style: "visibility:hidden" }), h("span", { class: "r", style: "color:var(--dep)" }, "Departed")),
+      h("span", { class: "mid", style: "visibility:hidden" }), h("span", { class: "r", style: "color:var(--dep)" }, "Departed"),
+      N ? h("span", { class: "c", style: "color:var(--mute)" }, "Alternative") : null),
     ...X.rows.map(r => {
       const box = h("input", { type: "checkbox", "aria-label": `Include ${r.name} in the summary` }); box.checked = r.included;
       box.addEventListener("change", () => tick(r, box));
       return h("div", { class: "exrow" }, MODE === "static" ? null : h("label", { class: "incl", title: "Include in the summary" }, box),
-        h("button", { class: "row", "aria-current": r.eid === sel.eid ? "true" : null, "aria-label": `${r.name}: ${r.n} of ${X.denom} accounts, ${r.kept} kept to the norm, ${N ? r.neutral + " alternative, " : ""}${r.broke} departed`, onclick: () => setHashParam("ex", r.eid) },
+        h("button", { class: "row", "aria-current": r.eid === sel.eid ? "true" : null, "aria-label": `${r.name}: ${r.n} of ${X.denom} accounts, ${r.kept} kept to the norm, ${r.broke} departed${N ? ", " + r.neutral + " alternative" : ""}`, onclick: () => setHashParam("ex", r.eid) },
           h("b", {}, r.name),
-          h("span", { class: "tiny muted" }, `${fmt(r.n)} of ${fmt(X.denom)} accounts` + (r.observed ? ` · ${r.observed} observed` : "")),
+          h("span", { class: "tiny muted" }, `${fmt(r.n)} of ${fmt(X.denom)} accounts` + (r.observed ? ` · ${r.observed} observed` : "") + (r.elsewhere ? ` · +${r.elsewhere} elsewhere` : "")),
           threeBar(r.kept, r.neutral || 0, r.broke, max, N)));
     }),
     h("p", { class: "tiny muted" }, `${fmt(X.none)} accounts with a stated reason fit none of these explanations.`),
@@ -549,6 +575,9 @@ async function pageExplanations(pid) {
     ...[tabs(pid, "explanations", true), filterBar(),
     (reachesBefore2011() && !(+String(d.since || "").slice(0, 4) >= 2011)) ? h("div", { class: "tiny muted" }, PRE2011) : null,
     passBox(X.passes),
+    X.raw_found ? h("div", { class: "note" }, h("b", {}, "Found in the raw journal text"),
+      h("div", {}, `${fmt(X.raw_found)} of these accounts come from searching every entry's own text, because ${X.raw_why || "the pre-made labels had few accounts of this decision"}. They are judged the same way; read a few with “Read the entry” if in doubt.`)) : null,
+    checkBox(X.checks),
     h("div", { class: "cols" }, list, detail)].filter(Boolean));
   if (sel) await showExplanation(pid, sel, X, detail); else put(detail, h("p", {}, "No explanations under this filter."));
 }
@@ -563,7 +592,7 @@ async function showExplanation(pid, r, X, detail) {
         a.own ? null : h("span", { class: "chip" }, "Observed"),
         a.main ? null : h("span", { class: "chip" }, "Second reason"),
         a.equipped && a.side === "neutral" && E.equipment ? h("span", { class: "chip" }, "Carried " + E.equipment) : null,
-        a.place_known ? null : h("span", { class: "chip" }, "Place unknown")),
+        a.side === "elsewhere" ? h("span", { class: "chip elsechip" }, "Elsewhere: " + (a.place_known ? a.region : "place unknown")) : a.place_known ? null : h("span", { class: "chip" }, "Place unknown")),
       accText(a),
       !a.summary && (a.context && a.words && !a.context.toLowerCase().includes(a.words.toLowerCase().slice(0, 40)) || (a.context && a.words && a.context.length > a.words.length + 20))
         ? h("p", { class: "small muted" }, "From: “", a.context, "”") : null,
@@ -574,7 +603,12 @@ async function showExplanation(pid, r, X, detail) {
   const many = E.accounts.length > 12;
   const side = k => {
     const L = E.accounts.filter(a => a.side === k);
-    if ((k === "other" || k === "neutral") && !L.length) return null;
+    if ((k === "other" || k === "neutral" || k === "elsewhere") && !L.length) return null;
+    if (k === "elsewhere") {                     // other places on the trail: shown marked, never counted
+      return h("details", { class: "altsec elsesec" }, h("summary", {}, h("b", {}, "From elsewhere on the trail"), ` (${L.length}, not counted)`),
+        h("p", { class: "tiny muted" }, "Hikers outside this problem's area who wrote about the same thing. Their reasons can help, but they faced a different place, often with no rule, so they are kept out of every number above."),
+        ...L.map(card));
+    }
     if (k === "neutral") {                       // the alternative: its own section, folded
       const det = h("details", { class: "altsec" }, h("summary", {}, h("b", {}, SIDE.neutral), ` (${L.length})`),
         h("p", { class: "tiny muted" }, "These hikers took another way, and their entries give no sign the rule played a part. They are not counted on either side."),
@@ -603,7 +637,7 @@ async function showExplanation(pid, r, X, detail) {
       ...E.accounts.filter(a => E.typical.includes(a.aid)).map(a => h("p", { class: "small" }, h("span", { class: "chip " + (a.side === "kept" ? "kept" : a.side === "broke" ? "dep" : "") }, SIDE[a.side] || a.side), " ", a.summary || `“${a.words}”`, " ", h("span", { class: "tiny muted" }, `${a.year} · ${a.hiker}`))),
       h("p", { class: "tiny muted" }, "Written by the model from up to 60 of these accounts, all years. " + (many ? "Below, each side shows its newest accounts first; open the rest with “Show all”." : ""))) : null,
     h("p", { class: "tiny muted" }, `Accounts newest first.${E.grouped ? " Accounts with no known place come after the others on each side." : ""}`),
-    h("div", { class: "sides" }, side("kept"), side("broke")), side("neutral"), side("other")].filter(Boolean));
+    h("div", { class: "sides" }, side("kept"), side("broke")), side("neutral"), side("other"), side("elsewhere")].filter(Boolean));
 }
 
 // ── View 4: the manager's explanation ──
@@ -780,11 +814,12 @@ async function pageExport(pid) {
     sideName = { ...SIDE0, ...(X.side_labels || {}) };
     let out = `<h2>Hikers' explanations</h2><p class="small muted">${e(X.filter)} · most given first among ${X.denom} hikers who wrote about their own choice and gave a reason.</p>`;
     if (X.passes) { const Pz = X.passes, I = Pz.inside, O = Pz.outside; out += `<section class="card"><p><b>Everyone who passed the section: ${Pz.total}.</b> Camped in the section: ${I.in_ok + I.in_dep + I.in_none} (${e(Pz.comply)} ${I.in_ok}; ${e(Pz.depart)} ${I.in_dep}; ${e(Pz.topic)} not mentioned ${I.in_none}). Stayed outside: ${O.out_rule + (O.out_risk || 0) + O.out_alt + O.out_none} (because of the rule ${O.out_rule}; because of ${e(Pz.risk)} ${O.out_risk || 0}; other reasons ${O.out_alt}; no reason ${O.out_none}). Where they slept unclear: ${Pz.unclear}.</p><p class="tiny muted">Counts are hikers who kept journals, not everyone on the trail.</p></section>`; }
+    X.rows = sideSorted(X);
     for (const [i, r] of X.rows.entries()) {
       msg.textContent = `Collecting hikers' explanations (${i + 1} of ${X.rows.length})…`;
       const E = await api(`/api/p/${pid}/explanations/${r.eid}${fq()}`);
       out += `<section class="card" style="margin:12px 0"><h3>${i + 1}. ${e(r.name)}</h3><p>${e(r.description)}</p>` +
-        `<p class="small"><b>${r.n} of ${X.denom}</b> · kept ${r.kept}${X.has_neutral ? ` · alternative ${r.neutral}` : ""} · departed ${r.broke}${r.measures.length ? ` · measures mentioned: ${e(r.measures.map(([t, n]) => `${t} (${n})`).join(", "))}` : ""}</p>` +
+        `<p class="small"><b>${r.n} of ${X.denom}</b> · kept ${r.kept} · departed ${r.broke}${X.has_neutral ? ` · alternative ${r.neutral}` : ""}${r.measures.length ? ` · measures mentioned: ${e(r.measures.map(([t, n]) => `${t} (${n})`).join(", "))}` : ""}</p>` +
         (E.summary ? `<p><b>In short:</b> ${e(E.summary)}</p>` : "") +
         ["kept", "neutral", "broke"].map(k => { const L = E.accounts.filter(a => a.side === k).slice(0, 4); return L.length ? `<p class="tiny muted" style="margin-top:8px">${sideName[k]}</p>` + L.map(quote).join("") : ""; }).join("") + `</section>`;
     }
