@@ -509,6 +509,21 @@ function passBox(Pz) {
     (Pz.observed.kept + Pz.observed.departed) ? h("p", { class: "tiny muted" }, `Other hikers they wrote about in the section (not counted): ${n(Pz.observed.kept)} keeping the rule, ${n(Pz.observed.departed)} departing from it.`) : null,
     h("p", { class: "tiny muted" }, `Counts are hikers who kept journals, not everyone on the trail. Many campers don't write about ${Pz.topic}, so the departed count is a floor.`));
 }
+// Trouble with the topic that hikers noted near the section, wherever they camped (pipeline 1.15). Shown, never counted.
+const PASS_GROUP = { in_ok: "camped inside, kept the rule", in_dep: "camped inside, departed", in_none: "camped inside",
+  out_rule: "stayed outside because of the rule", out_risk: "stayed outside because of the risk", out_alt: "stayed outside, other reason",
+  out_none: "stayed outside", unclear: "night unclear" };
+function problemsBox(Pz, pid) {
+  if (!Pz || !Pz.problems || !Pz.problems.length) return null;
+  const L = Pz.problems;
+  return h("section", { class: "card passbox", "aria-label": `Trouble with ${Pz.topic}` },
+    h("details", { class: "altsec" },
+      h("summary", {}, h("b", {}, `Trouble with ${Pz.topic} that hikers noted near the section (${fmt(L.length)}, not counted)`)),
+      h("p", { class: "tiny muted" }, `Inside the section or where they camped instead, e.g. just before or after it. These hikers are already counted above by where they slept; this list only shows the trouble they wrote about.`),
+      h("ul", { class: "small checklist" }, ...L.map(x => h("li", {}, x.problem, " ",
+        h("span", { class: "tiny muted" }, `${x.year} · ${PASS_GROUP[x.group] || x.group}${x.place ? " (" + x.place + ")" : ""} · `),
+        h("a", { class: "tiny", href: `#/p/${pid}/raw?years=all&entry=${x.row}` }, "Read the entry"))))));
+}
 
 // Kept | Departed, then the alternative as its own count (not part of the bars)
 function threeBar(k, n, d, max, withNeutral) {
@@ -574,7 +589,7 @@ async function pageExplanations(pid) {
         h("div", { class: "muted" }, "Counts show what hikers wrote about, not how often it happens on the trail."))),
     ...[tabs(pid, "explanations", true), filterBar(),
     (reachesBefore2011() && !(+String(d.since || "").slice(0, 4) >= 2011)) ? h("div", { class: "tiny muted" }, PRE2011) : null,
-    passBox(X.passes),
+    passBox(X.passes), problemsBox(X.passes, pid),
     X.raw_found ? h("div", { class: "note" }, h("b", {}, "Found in the raw journal text"),
       h("div", {}, `${fmt(X.raw_found)} of these accounts come from searching every entry's own text, because ${X.raw_why || "the pre-made labels had few accounts of this decision"}. They are judged the same way; read a few with “Read the entry” if in doubt.`)) : null,
     checkBox(X.checks),
