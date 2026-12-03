@@ -509,6 +509,17 @@ function passBox(Pz) {
     (Pz.observed.kept + Pz.observed.departed) ? h("p", { class: "tiny muted" }, `Other hikers they wrote about in the section (not counted): ${n(Pz.observed.kept)} keeping the rule, ${n(Pz.observed.departed)} departing from it.`) : null,
     h("p", { class: "tiny muted" }, `Counts are hikers who kept journals, not everyone on the trail. Many campers don't write about ${Pz.topic}, so the departed count is a floor.`));
 }
+// Lens problems (pipeline 2.0): shown-only lists from the topic readings in the frame (trouble, related topics).
+function panelBoxes(P, pid) {
+  return (P || []).map(p => h("section", { class: "card passbox", "aria-label": p.title },
+    h("details", { class: "altsec" },
+      h("summary", {}, h("b", {}, `${p.title} (${fmt(p.items.length)}, not counted)`)),
+      h("p", { class: "small" }, p.counts.map(([k, n]) => `${k} ${fmt(n)}`).join(" · ")),
+      h("ul", { class: "small checklist" }, ...p.items.slice(0, 300).map(x => h("li", {}, h("b", {}, x.label), ": ", x.text, " ",
+        h("span", { class: "tiny muted" }, `${x.year}${x.place ? " · " + x.place : ""}${x.in_section ? " · in the rule's section" : ""} · `),
+        h("a", { class: "tiny", href: `#/p/${pid}/raw?years=all&entry=${x.row}` }, "Read the entry")))),
+      p.items.length > 300 ? h("p", { class: "tiny muted" }, `Showing the newest 300 of ${fmt(p.items.length)}.`) : null)));
+}
 // Trouble with the topic that hikers noted near the section, wherever they camped (pipeline 1.15). Shown, never counted.
 const PASS_GROUP = { in_ok: "camped inside, kept the rule", in_dep: "camped inside, departed", in_none: "camped inside",
   out_rule: "stayed outside because of the rule", out_risk: "stayed outside because of the risk", out_alt: "stayed outside, other reason",
@@ -589,7 +600,7 @@ async function pageExplanations(pid) {
         h("div", { class: "muted" }, "Counts show what hikers wrote about, not how often it happens on the trail."))),
     ...[tabs(pid, "explanations", true), filterBar(),
     (reachesBefore2011() && !(+String(d.since || "").slice(0, 4) >= 2011)) ? h("div", { class: "tiny muted" }, PRE2011) : null,
-    passBox(X.passes), problemsBox(X.passes, pid),
+    passBox(X.passes), problemsBox(X.passes, pid), ...panelBoxes(X.panels, pid),
     X.raw_found ? h("div", { class: "note" }, h("b", {}, "Found in the raw journal text"),
       h("div", {}, `${fmt(X.raw_found)} of these accounts come from searching every entry's own text, because ${X.raw_why || "the pre-made labels had few accounts of this decision"}. They are judged the same way; read a few with “Read the entry” if in doubt.`)) : null,
     checkBox(X.checks),
@@ -607,7 +618,8 @@ async function showExplanation(pid, r, X, detail) {
         a.own ? null : h("span", { class: "chip" }, "Observed"),
         a.main ? null : h("span", { class: "chip" }, "Second reason"),
         a.equipped && a.side === "neutral" && E.equipment ? h("span", { class: "chip" }, "Carried " + E.equipment) : null,
-        a.side === "elsewhere" ? h("span", { class: "chip elsechip" }, "Elsewhere: " + (a.place_known ? a.region : "place unknown")) : a.place_known ? null : h("span", { class: "chip" }, "Place unknown")),
+        a.side === "elsewhere" ? h("span", { class: "chip elsechip" }, "Elsewhere: " + (a.place_known ? a.region : "place unknown")) : a.place_known ? null : h("span", { class: "chip" }, "Place unknown"),
+        a.in_section && E.section_name ? h("span", { class: "chip" }, "In " + E.section_name) : null),
       accText(a),
       !a.summary && (a.context && a.words && !a.context.toLowerCase().includes(a.words.toLowerCase().slice(0, 40)) || (a.context && a.words && a.context.length > a.words.length + 20))
         ? h("p", { class: "small muted" }, "From: “", a.context, "”") : null,
