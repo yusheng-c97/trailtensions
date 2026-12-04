@@ -1,0 +1,30 @@
+# Code only. No journal data, labels, databases, embeddings or model traces ever go to GitHub (IRB).
+*.db
+*.db-*
+*.db.previous
+*.building
+*.jsonl
+*.csv
+*.xlsx
+*.npy
+*.npz
+*.zip
+*.lock
+*.busy
+embeddings/
+embeddings_test/
+traces/
+labels_v2/
+labels_rt/
+labels_dm/
+scenarios/
+geo/
+# Pilot and check reports quote hikers' entries
+pilot_*.md
+focus_*.md
+nights_pilot.txt
+topic_counts.txt
+token_report_*.json
+__pycache__/
+*.pyc
+.ipynb_checkpoints/

@@ -1,0 +1,35 @@
+{
+ "title": "Securing food overnight on the Appalachian Trail",
+ "decision": "How hikers stored their food overnight, in all regions since 2011, and why: secured (hung, in a box, on cables, in a canister or a bear-resistant bag) or kept in the tent or shelter",
+ "raw_text": "Food hanging: do hikers secure their food at night, how, and why do some keep it in the tent or shelter?",
+ "lens": {
+  "topic": "food storage",
+  "dim": "method",
+  "kept": [
+   "met1",
+   "met2",
+   "met3",
+   "met4",
+   "met5"
+  ],
+  "states": [],
+  "since": 2011,
+  "sides": {
+   "kept": "Secured their food",
+   "broke": "Kept food in the tent or shelter"
+  },
+  "related": [
+   {
+    "topic": "wildlife",
+    "by": "animal",
+    "only": [
+     "encounter",
+     [
+      "enc4"
+     ]
+    ],
+    "title": "Animals that got into hikers' food"
+   }
+  ]
+ }
+}

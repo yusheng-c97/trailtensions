@@ -1,0 +1,443 @@
+{
+ "version": "v2",
+ "instruction": "Given a description of a hiker's trail behavior, retrieve Appalachian Trail journal passages where someone follows, breaks, observes, or comments on that rule or trail norm",
+ "queries": [
+  [
+   "camp_off_designated",
+   "The shelter was full and it was getting dark, so we stealth camped in the woods off the trail"
+  ],
+  [
+   "camp_off_designated",
+   "We pitched our tents right next to the trail even though camping there isn't allowed"
+  ],
+  [
+   "camp_off_designated",
+   "Too tired to make it to the campsite, I just set up wherever I could find a flat spot"
+  ],
+  [
+   "camp_off_designated",
+   "Some hikers were camped in a spot that clearly wasn't a designated site"
+  ],
+  [
+   "camp_off_designated",
+   "We pushed on to the designated campsite instead of camping where we weren't supposed to"
+  ],
+  [
+   "camp_restricted_zone",
+   "We camped above treeline even though the sign said no camping in the alpine zone"
+  ],
+  [
+   "camp_restricted_zone",
+   "Camping is only allowed at the shelters in the Smokies, but some people set up between them"
+  ],
+  [
+   "camp_restricted_zone",
+   "We weren't supposed to camp within a quarter mile of the road but we were exhausted"
+  ],
+  [
+   "camp_restricted_zone",
+   "The ridgerunner told us camping is prohibited in this area, so we had to move on"
+  ],
+  [
+   "campsite_impact",
+   "Someone had dug a trench around their tent and cut branches to make a bigger site"
+  ],
+  [
+   "campsite_impact",
+   "The campsite was trashed and people had widened it by clearing more ground"
+  ],
+  [
+   "campsite_impact",
+   "They set up their tents right on top of us even though there was plenty of room elsewhere"
+  ],
+  [
+   "campsite_impact",
+   "We tried to leave the campsite better than we found it"
+  ],
+  [
+   "shelter_use",
+   "The shelter was packed and a group took up the whole thing so thru-hikers had to tent"
+  ],
+  [
+   "shelter_use",
+   "Section hikers reserved spots in the shelter and left the thru-hikers to fight over the rest"
+  ],
+  [
+   "shelter_use",
+   "A loud group partied at the shelter late into the night while people were trying to sleep"
+  ],
+  [
+   "shelter_use",
+   "We squeezed over to make room for everyone who came into the shelter in the rain"
+  ],
+  [
+   "shelter_use",
+   "Someone hung tarps across the front of the shelter, which you're not supposed to do"
+  ],
+  [
+   "permit_absent",
+   "We hiked into the Smokies without getting our backcountry permit"
+  ],
+  [
+   "permit_absent",
+   "I realized I didn't have the right permit printed out when the ranger asked for it"
+  ],
+  [
+   "permit_absent",
+   "We stopped to fill out the permit and drop it in the box before entering the park"
+  ],
+  [
+   "permit_absent",
+   "Nobody checks permits out here so a lot of people don't bother getting one"
+  ],
+  [
+   "closure_entry",
+   "The trail was closed because of the fire but we went around the barrier anyway"
+  ],
+  [
+   "closure_entry",
+   "There was a closure sign for bear activity, so we took the detour"
+  ],
+  [
+   "closure_entry",
+   "The section was closed for repairs and some hikers ignored the closure"
+  ],
+  [
+   "closure_entry",
+   "We weren't sure if the closed area applied to thru-hikers so we kept going"
+  ],
+  [
+   "private_land_trespass",
+   "We cut across a farmer's field even though it was posted no trespassing"
+  ],
+  [
+   "private_land_trespass",
+   "To get to town we walked through someone's private property"
+  ],
+  [
+   "private_land_trespass",
+   "The landowner asked hikers to stay on the trail through his land"
+  ],
+  [
+   "private_land_trespass",
+   "We camped on what turned out to be private land"
+  ],
+  [
+   "offtrail_travel",
+   "We left the trail and bushwhacked straight down to the road to save time"
+  ],
+  [
+   "offtrail_travel",
+   "People had cut the switchbacks and made a new path straight up the hill"
+  ],
+  [
+   "offtrail_travel",
+   "We took a shortcut through the woods instead of following the trail"
+  ],
+  [
+   "offtrail_travel",
+   "I stayed on the trail instead of walking around the mud to avoid widening it"
+  ],
+  [
+   "blaze_skipping",
+   "We yellow-blazed past this section by hitching a ride up the road"
+  ],
+  [
+   "blaze_skipping",
+   "Some hikers skipped ahead in a car and still call themselves thru-hikers"
+  ],
+  [
+   "blaze_skipping",
+   "We aqua-blazed the Shenandoah section in canoes instead of hiking it"
+  ],
+  [
+   "blaze_skipping",
+   "I want to pass every white blaze, so I went back to hike the miles I missed"
+  ],
+  [
+   "blaze_skipping",
+   "We took the blue-blazed side trail which cut off a few miles of the AT"
+  ],
+  [
+   "fire_rules",
+   "We built a fire even though there was a fire ban because of the dry conditions"
+  ],
+  [
+   "fire_rules",
+   "Someone made a huge bonfire outside the fire ring"
+  ],
+  [
+   "fire_rules",
+   "They left their campfire still smoldering when they packed up in the morning"
+  ],
+  [
+   "fire_rules",
+   "We skipped the fire because fires aren't allowed at this site"
+  ],
+  [
+   "fire_rules",
+   "He burned his trash in the fire pit and left half-melted plastic behind"
+  ],
+  [
+   "human_waste",
+   "Someone pooped right next to the shelter and didn't bury it"
+  ],
+  [
+   "human_waste",
+   "I couldn't find the privy so I dug a cat hole well away from the water"
+  ],
+  [
+   "human_waste",
+   "There was used toilet paper all over the woods behind the campsite"
+  ],
+  [
+   "human_waste",
+   "People keep going to the bathroom near the spring we all drink from"
+  ],
+  [
+   "trash_litter",
+   "Hikers left their trash in the shelter expecting someone else to pack it out"
+  ],
+  [
+   "trash_litter",
+   "I picked up a bunch of litter along the trail and carried it to town"
+  ],
+  [
+   "trash_litter",
+   "Someone stuffed their garbage in the privy"
+  ],
+  [
+   "trash_litter",
+   "There was a pile of trash dumped by the road crossing"
+  ],
+  [
+   "trash_litter",
+   "Pack it in, pack it out, but not everyone does"
+  ],
+  [
+   "trail_magic_unattended",
+   "Someone left a cooler of sodas at the road crossing but it was already empty"
+  ],
+  [
+   "trail_magic_unattended",
+   "There was a box of snacks left for hikers and some people took way more than their share"
+  ],
+  [
+   "trail_magic_unattended",
+   "We found trail magic left for specific hikers and decided not to take any"
+  ],
+  [
+   "trail_magic_unattended",
+   "The trail magic cooler was overflowing with empty cans and trash"
+  ],
+  [
+   "trail_magic_unattended",
+   "People leave food at the trailhead and it attracts bears and mice"
+  ],
+  [
+   "food_storage",
+   "We hung our food bags on the bear cables before going to bed"
+  ],
+  [
+   "food_storage",
+   "Someone kept their food in the shelter and the mice got into everything"
+  ],
+  [
+   "food_storage",
+   "I slept with my food in my tent even though you're supposed to hang it"
+  ],
+  [
+   "food_storage",
+   "The rangers require bear canisters in this section"
+  ],
+  [
+   "food_storage",
+   "A bear got someone's food bag because they didn't hang it properly"
+  ],
+  [
+   "wildlife_interaction",
+   "People were feeding the deer at the shelter so they came right up to us"
+  ],
+  [
+   "wildlife_interaction",
+   "I chased a rabbit to try to get a picture of it"
+  ],
+  [
+   "wildlife_interaction",
+   "We gave the bear plenty of space and waited for it to wander off"
+  ],
+  [
+   "wildlife_interaction",
+   "Someone threw food to the ponies even though there are signs saying not to"
+  ],
+  [
+   "wildlife_interaction",
+   "Hikers were poking at a rattlesnake on the trail with their poles"
+  ],
+  [
+   "pet_rules",
+   "Dogs aren't allowed in the Smokies so she had to board her dog for the section"
+  ],
+  [
+   "pet_rules",
+   "A loose dog ran into the shelter and ate someone's food"
+  ],
+  [
+   "pet_rules",
+   "His dog wasn't on a leash and kept jumping on other hikers"
+  ],
+  [
+   "pet_rules",
+   "We had to keep the dog leashed through the park"
+  ],
+  [
+   "vegetation_structure_damage",
+   "Someone cut live branches off the trees for firewood"
+  ],
+  [
+   "vegetation_structure_damage",
+   "People carved their names into the shelter walls"
+  ],
+  [
+   "vegetation_structure_damage",
+   "Hikers trampled the fragile alpine plants by walking off the rocks"
+  ],
+  [
+   "vegetation_structure_damage",
+   "Someone tore boards off the shelter to burn them"
+  ],
+  [
+   "other_norms",
+   "The police stopped us and said hitchhiking is illegal here"
+  ],
+  [
+   "other_norms",
+   "We rode in the back of a pickup truck to get to town, which is illegal"
+  ],
+  [
+   "other_norms",
+   "There were signs warning hikers not to park at the road"
+  ],
+  [
+   "other_norms",
+   "Some hikers are rude and don't follow trail etiquette"
+  ],
+  [
+   "other_norms",
+   "I wish more people would follow Leave No Trace"
+  ],
+  [
+   "other_norms",
+   "The ridgerunner reminded everyone about the rules for this section"
+  ],
+  [
+   "other_norms",
+   "My advice to future hikers is to respect the rules and other people out here"
+  ],
+  [
+   "food_storage",
+   "I carry a bear canister even though it's heavy and bulky"
+  ],
+  [
+   "food_storage",
+   "Canisters are required in this section so I rented one at the outfitter"
+  ],
+  [
+   "food_storage",
+   "The canister doesn't fit in my pack, so I just hang my food bag instead"
+  ],
+  [
+   "food_storage",
+   "There were bear cables at the shelter so everyone used them"
+  ],
+  [
+   "food_storage",
+   "Hanging a bear bag takes too long after a long day so I didn't bother"
+  ],
+  [
+   "camp_off_designated",
+   "I didn't realize the camping rules changed when we crossed into the park"
+  ],
+  [
+   "camp_off_designated",
+   "We didn't know we had to camp at the designated sites in this section"
+  ],
+  [
+   "camp_off_designated",
+   "The designated campsites were all full so we camped somewhere else"
+  ],
+  [
+   "camp_off_designated",
+   "The designated site was so bad that we found our own spot nearby"
+  ],
+  [
+   "camp_off_designated",
+   "The only flat ground for a tent was right next to the trail"
+  ],
+  [
+   "campsite_impact",
+   "The campsite was so rocky and sloped that people cleared a new spot"
+  ],
+  [
+   "offtrail_travel",
+   "The trail was so muddy that everyone walked around it and widened the path"
+  ],
+  [
+   "offtrail_travel",
+   "The trail was wide and flat so we walked side by side"
+  ]
+ ],
+ "topic_instruction": "Given a description of a hiker's camping choice or opinion, retrieve Appalachian Trail journal passages where someone makes, describes, or comments on that choice",
+ "topic_queries": [
+  [
+   "hammock_camping",
+   "I switched to a hammock so I don't have to find a flat tent site"
+  ],
+  [
+   "hammock_camping",
+   "I'd like to try a hammock but I'm worried about being cold at night"
+  ],
+  [
+   "hammock_camping",
+   "With a hammock you can camp anywhere there are two good trees"
+  ],
+  [
+   "hammock_camping",
+   "I sent my hammock home and went back to my tent"
+  ],
+  [
+   "hammock_camping",
+   "The hammock hangers were set up between the trees around the shelter"
+  ],
+  [
+   "campsite_apps",
+   "FarOut showed a campsite a mile ahead so we pushed on to it"
+  ],
+  [
+   "campsite_apps",
+   "The app said there was a tent site here but we couldn't find it"
+  ],
+  [
+   "campsite_apps",
+   "I picked where to camp based on the comments in the Guthook app"
+  ],
+  [
+   "campsite_apps",
+   "Everyone camps at the same spots listed in the app so they get crowded"
+  ],
+  [
+   "campsite_apps",
+   "I'd rather find my own stealth spot than camp where the app tells me"
+  ]
+ ],
+ "notes": {
+  "v1_queries": 83,
+  "added_depreciative": 13,
+  "added_topic": 10,
+  "topic_ids": [
+   "hammock_camping",
+   "campsite_apps"
+  ],
+  "rule": "Depreciative queries use 'instruction'; non-depreciative topic queries use 'topic_instruction'. v1 queries are unchanged so their scores can be reused."
+ }
+}

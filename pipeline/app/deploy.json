@@ -1,0 +1,4 @@
+{
+  "allowed_origins": ["https://yusheng-c97.github.io"],
+  "note": "The GitHub Pages address that may call this server: scheme and host only, no path. Restart server.py after editing."
+}

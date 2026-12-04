@@ -1,0 +1,54 @@
+{
+ "title": "Bear canisters in Georgia",
+ "decision": "How hikers stored food overnight in Georgia (all year, since 2012), and why",
+ "raw_text": "Bear canisters are required in the Blood Mountain section. How do hikers store food across Georgia, and what do they experience with bears?",
+ "lens": {
+  "topic": "food storage",
+  "dim": "method",
+  "kept": [
+   "met4"
+  ],
+  "states": [
+   "GA"
+  ],
+  "since": 2012,
+  "section": {
+   "name": "the canister section",
+   "inside": [
+    "Jarrard Gap",
+    "Jarard Gap",
+    "Jarrad Gap",
+    "Jarrod Gap",
+    "Jared Gap",
+    "Jerrard Gap",
+    "Woods Hole",
+    "Wood's Hole",
+    "Woodshole",
+    "Wood Hole",
+    "Blood Mountain",
+    "Blood Mtn",
+    "Blood Mt",
+    "Bird Gap",
+    "Slaughter Gap",
+    "Slaughter Creek"
+   ]
+  },
+  "sides": {
+   "kept": "Used a bear canister",
+   "broke": "Stored food another way"
+  },
+  "related": [
+   {
+    "topic": "wildlife",
+    "by": "encounter",
+    "only": [
+     "animal",
+     [
+      "ani1"
+     ]
+    ],
+    "title": "Bear encounters hikers wrote about in Georgia"
+   }
+  ]
+ }
+}

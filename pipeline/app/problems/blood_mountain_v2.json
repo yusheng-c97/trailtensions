@@ -1,0 +1,163 @@
+{
+ "title": "Bear canisters at Blood Mountain (v2)",
+ "decision": "Where hikers spent the night at or next to the Blood Mountain canister section (Jarrard Gap to Neels Gap), since 2012, and how they stored food inside it",
+ "raw_text": "Bear canisters are required in the Blood Mountain section. Do hikers use them, or camp outside the section, and why?",
+ "lens": {
+  "topic": "food storage",
+  "dim": "method",
+  "kept": [
+   "met4"
+  ],
+  "states": [
+   "GA"
+  ],
+  "since": 2012,
+  "sides": {
+   "kept": "Kept the rule (canister inside, or stayed outside because of it)",
+   "broke": "Camped inside without a canister",
+   "neutral": "Stayed outside for another reason"
+  },
+  "section": {
+   "name": "the canister section",
+   "inside": [
+    "Jarrard Gap",
+    "Jarard Gap",
+    "Jarrad Gap",
+    "Jarrod Gap",
+    "Jared Gap",
+    "Jerrard Gap",
+    "Woods Hole",
+    "Wood's Hole",
+    "Woodshole",
+    "Wood Hole",
+    "Blood Mountain",
+    "Blood Mtn",
+    "Blood Mt",
+    "Bird Gap",
+    "Slaughter Gap",
+    "Slaughter Creek"
+   ]
+  },
+  "stretch": {
+   "inside": [
+    "Jarrard Gap",
+    "Jarard Gap",
+    "Jarrad Gap",
+    "Jarrod Gap",
+    "Jared Gap",
+    "Jerrard Gap",
+    "Woods Hole",
+    "Wood's Hole",
+    "Woodshole",
+    "Wood Hole",
+    "Blood Mountain",
+    "Blood Mtn",
+    "Blood Mt",
+    "Bird Gap",
+    "Slaughter Gap",
+    "Slaughter Creek"
+   ],
+   "outside": [
+    "Neels Gap",
+    "Neel Gap",
+    "Neel's Gap",
+    "Neals Gap",
+    "Neal's Gap",
+    "Neel's",
+    "Mountain Crossings",
+    "Walasi-Yi",
+    "Walasi Yi",
+    "Vogel",
+    "Lance Creek",
+    "Woody Gap",
+    "Suches",
+    "Tesnatee Gap",
+    "Whitley Gap",
+    "Hogpen Gap",
+    "Bull Gap",
+    "Granny Top",
+    "Ramrock"
+   ],
+   "equipment": "a bear canister",
+   "before": [
+    "Springer",
+    "Amicalola",
+    "Approach Trail",
+    "Black Gap",
+    "Stover Creek",
+    "Three Forks",
+    "Long Creek Falls",
+    "Hawk Mountain",
+    "Hawk Mtn",
+    "Hightower Gap",
+    "Horse Gap",
+    "Cooper Gap",
+    "Justus",
+    "Sassafras",
+    "Gooch",
+    "Ramrock",
+    "Woody Gap",
+    "Suches",
+    "Big Cedar",
+    "Dan Gap",
+    "Miller Gap",
+    "Lance Creek"
+   ],
+   "after": [
+    "Blood Mountain Cabin",
+    "Blood Mtn Cabin",
+    "Neels Gap",
+    "Neel Gap",
+    "Neel's Gap",
+    "Neals Gap",
+    "Neal's Gap",
+    "Mountain Crossings",
+    "Walasi-Yi",
+    "Walasi Yi",
+    "Vogel",
+    "Bull Gap",
+    "Levelland",
+    "Swaim Gap",
+    "Wolf Laurel",
+    "Baggs Creek",
+    "Bags Creek",
+    "Cowrock",
+    "Tesnatee",
+    "Whitley Gap",
+    "Hogpen",
+    "Poplar Stamp",
+    "Low Gap Shelter",
+    "Chattahoochee Gap",
+    "Blue Mountain Shelter",
+    "Unicoi",
+    "Helen",
+    "Indian Grave",
+    "Tray Mountain",
+    "Tray Mtn",
+    "Addis Gap",
+    "Dicks Creek",
+    "Dick's Creek",
+    "Hiawassee",
+    "Plumorchard",
+    "Bly Gap",
+    "Standing Indian",
+    "Franklin"
+   ],
+   "description": "the Blood Mountain section of the AT in Georgia, from Jarrard Gap to Neels Gap, where a hard-sided bear canister is required to camp",
+   "risk": "bear activity or a bear closure"
+  },
+  "related": [
+   {
+    "topic": "wildlife",
+    "by": "encounter",
+    "only": [
+     "animal",
+     [
+      "ani1"
+     ]
+    ],
+    "title": "Bear encounters hikers wrote about at or next to the section"
+   }
+  ]
+ }
+}
